@@ -1,0 +1,563 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowUpLeft,
+  Check,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Send,
+} from 'lucide-react';
+import {
+  AMENITY_LABELS,
+  AREA_LABELS,
+  GENDER_LABELS,
+  PHONE_REGEX,
+  PROPERTY_REQUEST_STATUS_LABELS,
+  UNIT_TYPE_LABELS,
+  formatEgp,
+  type AmenityKey,
+  type DamareesArea,
+  type PropertyRequest,
+  type TenantGender,
+  type UnitType,
+  type UserProfile,
+} from '../types/housing';
+import type { PropertyRequestPayload } from '../lib/housingService';
+
+interface PropertyRequestViewProps {
+  isSignedIn: boolean;
+  userProfile: UserProfile | null;
+  myRequests: PropertyRequest[];
+  loading: boolean;
+  onSignIn: () => void;
+  onSubmitRequest: (payload: PropertyRequestPayload) => Promise<void>;
+  onOpenMatchedListing: (listingId: string) => void;
+}
+
+const ALL_AMENITIES = Object.keys(AMENITY_LABELS) as AmenityKey[];
+
+export function PropertyRequestView({
+  isSignedIn,
+  userProfile,
+  myRequests,
+  loading,
+  onSignIn,
+  onSubmitRequest,
+  onOpenMatchedListing,
+}: PropertyRequestViewProps) {
+  const [clientName, setClientName] = useState(userProfile?.displayName || '');
+  const [clientPhone, setClientPhone] = useState(userProfile?.phone || '');
+  const [clientWhatsapp, setClientWhatsapp] = useState(
+    userProfile?.whatsapp || userProfile?.phone || '',
+  );
+  const [clientEmail, setClientEmail] = useState(userProfile?.email || '');
+  const [clientCollegeOrJob, setClientCollegeOrJob] = useState('');
+  const [clientCity, setClientCity] = useState('');
+
+  const [unitType, setUnitType] = useState<UnitType>('apartment');
+  const [tenantGender, setTenantGender] = useState<TenantGender>('male');
+  const [preferredArea, setPreferredArea] = useState<DamareesArea>('gate');
+  const [maxBudgetEgp, setMaxBudgetEgp] = useState('3000');
+  const [roomsNeeded, setRoomsNeeded] = useState('2');
+  const [moveInDate, setMoveInDate] = useState('بداية الفصل الدراسي القادم');
+  const [requiredAmenities, setRequiredAmenities] = useState<AmenityKey[]>([
+    'wifi',
+    'gas',
+    'furnished',
+  ]);
+  const [notes, setNotes] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!userProfile) return;
+    setClientName((prev) => prev || userProfile.displayName || '');
+    setClientPhone((prev) => prev || userProfile.phone || '');
+    setClientWhatsapp((prev) => prev || userProfile.whatsapp || userProfile.phone || '');
+    setClientEmail((prev) => prev || userProfile.email || '');
+  }, [userProfile]);
+
+  const toggleAmenity = (key: AmenityKey) => {
+    setRequiredAmenities((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key].slice(0, 10),
+    );
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    if (!isSignedIn) {
+      onSignIn();
+      return;
+    }
+    if (clientName.trim().length < 3) {
+      setErrorMsg('يرجى إدخال اسم العميل الكامل (3 أحرف على الأقل).');
+      return;
+    }
+    if (!PHONE_REGEX.test(clientPhone.trim())) {
+      setErrorMsg('يرجى إدخال رقم هاتف مصري صحيح.');
+      return;
+    }
+    if (!PHONE_REGEX.test(clientWhatsapp.trim())) {
+      setErrorMsg('يرجى إدخال رقم واتساب صحيح لسهولة الرد عليك.');
+      return;
+    }
+    if (clientEmail.trim().length < 5 || !clientEmail.includes('@')) {
+      setErrorMsg('يرجى إدخال بريد إلكتروني صحيح.');
+      return;
+    }
+    if (clientCollegeOrJob.trim().length < 2) {
+      setErrorMsg('يرجى ذكر الكلية / الفرقة الدراسية أو الوظيفة.');
+      return;
+    }
+    if (clientCity.trim().length < 2) {
+      setErrorMsg('يرجى ذكر المحافظة أو المركز القادم منه.');
+      return;
+    }
+    const budget = Math.round(Number(maxBudgetEgp));
+    if (Number.isNaN(budget) || budget < 200 || budget > 50000) {
+      setErrorMsg('الميزانية الشهرية يجب أن تكون بين 200 و 50,000 جنيه مصري.');
+      return;
+    }
+    if (notes.trim().length < 5) {
+      setErrorMsg('يرجى كتابة مواصفات أو متطلبات إضافية (5 أحرف على الأقل).');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSubmitRequest({
+        clientName: clientName.trim(),
+        clientPhone: clientPhone.trim(),
+        clientWhatsapp: clientWhatsapp.trim(),
+        clientEmail: clientEmail.trim(),
+        clientCollegeOrJob: clientCollegeOrJob.trim(),
+        clientCity: clientCity.trim(),
+        unitType,
+        tenantGender,
+        preferredArea,
+        maxBudgetEgp: budget,
+        roomsNeeded: Math.max(1, Math.min(10, Math.round(Number(roomsNeeded) || 1))),
+        moveInDate: moveInDate.trim() || 'فوراً',
+        requiredAmenities,
+        notes: notes.trim(),
+      });
+      setSuccessMsg(
+        'تم تسجيل طلبك بنجاح وإرساله لإدارة سكن دماريس. ستقوم الإدارة بتوفير العقار المناسب والرد عليك هنا وعبر واتساب فور توفره.',
+      );
+      setNotes('');
+    } catch {
+      setErrorMsg('تعذر إرسال الطلب حالياً. يرجى مراجعة البيانات والمحاولة مجدداً.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+      {/* Executive Header */}
+      <div className="bg-[#0B1320] text-white rounded-2xl p-8 sm:p-10 border border-[#C69B4B]/25">
+        <p className="text-xs font-semibold text-[#D9B56D] tracking-wide mb-2">
+          خدمة التوفير الخاص · سكن دماريس
+        </p>
+        <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold leading-tight mb-3 max-w-3xl">
+          اطلب عقارك بمواصفاتك الدقيقة ودع إدارة المنصة توفره لك
+        </h1>
+        <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+          إذا لم تجد الوحدة المطابقة لاحتياجك بين الإعلانات الحالية، سجّل بياناتك الكاملة ومواصفات السكن المطلوب في دماريس، وسيتولى فريق الإدارة البحث والتواصل مع السماسرة المعتمدين والرد عليك فور التوفير.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Request Form */}
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 bg-white border border-[#E5E0D5] rounded-2xl p-6 sm:p-8 space-y-6"
+        >
+          {/* Group 1: Full Client Information */}
+          <div className="space-y-4">
+            <div className="pb-3 border-b border-[#E5E0D5]">
+              <h2 className="font-display text-lg font-extrabold text-[#0B1320]">
+                1. بيانات العميل الكاملة
+              </h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                بياناتك سرية وتصل لإدارة المنصة فقط لتنسيق التوفير والتواصل المباشر معك.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  الاسم الكامل
+                </label>
+                <input
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  maxLength={80}
+                  required
+                  placeholder="الاسم الثلاثي أو الرباعي"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  رقم الهاتف (للاتصال)
+                </label>
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={clientPhone}
+                  onChange={(e) => setClientPhone(e.target.value)}
+                  maxLength={20}
+                  required
+                  placeholder="010XXXXXXXX"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg text-left focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  رقم الواتساب
+                </label>
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={clientWhatsapp}
+                  onChange={(e) => setClientWhatsapp(e.target.value)}
+                  maxLength={20}
+                  required
+                  placeholder="011XXXXXXXX"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg text-left focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  البريد الإلكتروني
+                </label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={clientEmail}
+                  onChange={(e) => setClientEmail(e.target.value)}
+                  maxLength={120}
+                  required
+                  placeholder="name@example.com"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg text-left focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  الكلية والفرقة / الوظيفة
+                </label>
+                <input
+                  type="text"
+                  value={clientCollegeOrJob}
+                  onChange={(e) => setClientCollegeOrJob(e.target.value)}
+                  maxLength={100}
+                  required
+                  placeholder="مثال: كلية الطب — الفرقة الثانية"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  المحافظة / المركز القادم منه
+                </label>
+                <input
+                  type="text"
+                  value={clientCity}
+                  onChange={(e) => setClientCity(e.target.value)}
+                  maxLength={80}
+                  required
+                  placeholder="مثال: مركز ملوي — محافظة المنيا"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Group 2: Desired Unit Specs */}
+          <div className="space-y-4 pt-2">
+            <div className="pb-3 border-b border-[#E5E0D5]">
+              <h2 className="font-display text-lg font-extrabold text-[#0B1320]">
+                2. مواصفات العقار المطلوب في دماريس
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  نوع الوحدة
+                </label>
+                <select
+                  value={unitType}
+                  onChange={(e) => setUnitType(e.target.value as UnitType)}
+                  className="w-full px-3 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                >
+                  {(Object.keys(UNIT_TYPE_LABELS) as UnitType[]).map((key) => (
+                    <option key={key} value={key}>
+                      {UNIT_TYPE_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  فئة السكن
+                </label>
+                <select
+                  value={tenantGender}
+                  onChange={(e) => setTenantGender(e.target.value as TenantGender)}
+                  className="w-full px-3 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                >
+                  {(Object.keys(GENDER_LABELS) as TenantGender[]).map((key) => (
+                    <option key={key} value={key}>
+                      {GENDER_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  النطاق المفضل
+                </label>
+                <select
+                  value={preferredArea}
+                  onChange={(e) => setPreferredArea(e.target.value as DamareesArea)}
+                  className="w-full px-3 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                >
+                  {(Object.keys(AREA_LABELS) as DamareesArea[]).map((key) => (
+                    <option key={key} value={key}>
+                      {AREA_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  أقصى ميزانية شهرية (ج.م)
+                </label>
+                <input
+                  type="number"
+                  min={200}
+                  max={50000}
+                  value={maxBudgetEgp}
+                  onChange={(e) => setMaxBudgetEgp(e.target.value)}
+                  required
+                  className="w-full px-3 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  عدد الغرف المطلوبة
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={roomsNeeded}
+                  onChange={(e) => setRoomsNeeded(e.target.value)}
+                  required
+                  className="w-full px-3 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  موعد السكن المطلوب
+                </label>
+                <input
+                  type="text"
+                  value={moveInDate}
+                  onChange={(e) => setMoveInDate(e.target.value)}
+                  maxLength={40}
+                  required
+                  className="w-full px-3 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-semibold text-stone-700 mb-2">
+                المرافق والتجهيزات المطلوبة
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {ALL_AMENITIES.map((key) => {
+                  const active = requiredAmenities.includes(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => toggleAmenity(key)}
+                      className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#ECF3F0] border-[#0D3B2E] text-[#082920]'
+                          : 'bg-[#FAF9F6] border-[#E5E0D5] text-stone-600 hover:bg-white'
+                      }`}
+                    >
+                      <span>{AMENITY_LABELS[key]}</span>
+                      {active && <Check className="w-3.5 h-3.5 text-[#0D3B2E]" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                تفاصيل وشروط إضافية للعقار
+              </label>
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={1000}
+                required
+                placeholder="مثال: أرغب في دور منخفض أو وجود أسانسير، قرب بوابة كلية الطب، شقة هادئة للمذاكرة..."
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E] resize-none"
+              />
+            </div>
+          </div>
+
+          {errorMsg && (
+            <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+              {errorMsg}
+            </p>
+          )}
+
+          {successMsg && (
+            <div className="text-xs font-medium text-[#082920] bg-[#ECF3F0] border border-[#0D3B2E]/25 rounded-lg px-4 py-3 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0D3B2E] mt-0.5 shrink-0" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            {submitting
+              ? 'جارٍ إرسال الطلب...'
+              : isSignedIn
+                ? 'إرسال طلب العقار للإدارة'
+                : 'سجّل الدخول بحساب Google لإرسال طلبك'}
+          </button>
+        </form>
+
+        {/* Client's Previous Requests & Admin Replies */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="bg-white border border-[#E5E0D5] rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#E5E0D5]">
+              <div>
+                <h2 className="font-display text-lg font-extrabold text-[#0B1320]">
+                  طلباتي السابقة وردود الإدارة
+                </h2>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  تظهر هنا حالة طلبك ورد الإدارة فور توفير السكن المناسب.
+                </p>
+              </div>
+              <FileText className="w-5 h-5 text-[#B3873B] shrink-0" />
+            </div>
+
+            {!isSignedIn ? (
+              <div className="py-10 text-center space-y-3">
+                <p className="text-sm text-stone-600">
+                  سجّل الدخول لمتابعة طلباتك واستلام ردود إدارة سكن دماريس فور التوفير.
+                </p>
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#0B1320] hover:bg-slate-800 rounded-lg cursor-pointer"
+                >
+                  تسجيل الدخول بحساب Google
+                </button>
+              </div>
+            ) : loading ? (
+              <div className="py-10 text-center text-sm text-stone-500">
+                جارٍ تحميل طلباتك...
+              </div>
+            ) : myRequests.length === 0 ? (
+              <div className="py-10 text-center text-sm text-stone-500">
+                لم تقدّم أي طلب عقار مخصص حتى الآن. املأ النموذج المقابل وسنتولى البحث نيابة عنك.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E5E0D5]">
+                {myRequests.map((req) => (
+                  <div key={req.id} className="py-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-[#0B1320]">
+                          {UNIT_TYPE_LABELS[req.unitType]} · {AREA_LABELS[req.preferredArea]}
+                        </div>
+                        <div className="text-xs text-stone-500 mt-0.5 tabular-nums">
+                          {GENDER_LABELS[req.tenantGender]} · حتى {formatEgp(req.maxBudgetEgp)} ج.م · {req.roomsNeeded} غرف
+                        </div>
+                      </div>
+                      <span
+                        className={`text-xs font-semibold whitespace-nowrap ${
+                          req.status === 'fulfilled'
+                            ? 'text-[#0D3B2E]'
+                            : req.status === 'searching'
+                              ? 'text-[#9A7028]'
+                              : req.status === 'closed'
+                                ? 'text-stone-500'
+                                : 'text-slate-700'
+                        }`}
+                      >
+                        {PROPERTY_REQUEST_STATUS_LABELS[req.status]}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-stone-600 leading-relaxed">{req.notes}</p>
+
+                    {req.adminReply ? (
+                      <div className="p-3.5 rounded-xl bg-[#FAF5EA] border border-[#DFC793] space-y-2">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#8A611C]">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>رد إدارة سكن دماريس:</span>
+                        </div>
+                        <p className="text-xs text-[#0B1320] leading-relaxed whitespace-pre-line">
+                          {req.adminReply}
+                        </p>
+                        {req.matchedListingId && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenMatchedListing(req.matchedListingId)}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[#0D3B2E] hover:underline cursor-pointer"
+                          >
+                            عرض الوحدة المقترحة: {req.matchedListingTitle || 'فتح الإعلان'}
+                            <ArrowUpLeft className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 text-xs text-stone-500">
+                        <Clock className="w-3.5 h-3.5 text-[#B3873B]" />
+                        <span>بانتظار رد الإدارة فور توفير العقار المطابق.</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,260 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Account profile for students, brokers, and landlords on Sakan Damarees.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20, "pattern": "^[0-9+\\s\\-]{0,20}$" },
+        "whatsapp": { "type": "string", "maxLength": 20, "pattern": "^[0-9+\\s\\-]{0,20}$" },
+        "accountType": { "type": "string", "enum": ["student", "broker"] },
+        "officeName": { "type": "string", "maxLength": 80 },
+        "subscriptionPlan": { "type": "string", "enum": ["free", "pro", "agency"] },
+        "maxListings": { "type": "number" },
+        "featuredCredits": { "type": "number" },
+        "isVerifiedBroker": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "phone",
+        "whatsapp",
+        "accountType",
+        "officeName",
+        "subscriptionPlan",
+        "maxListings",
+        "featuredCredits",
+        "isVerifiedBroker",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "HousingListing": {
+      "title": "HousingListing",
+      "description": "Apartment, room, shared bed, or studio listing in Damarees, Minya.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "unitType": { "type": "string", "enum": ["apartment", "room", "bed", "studio"] },
+        "tenantGender": { "type": "string", "enum": ["male", "female", "family"] },
+        "area": { "type": "string", "enum": ["gate", "corniche", "taqseem", "university_st", "akhssas"] },
+        "addressHint": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "distanceMinutes": { "type": "number" },
+        "priceEgp": { "type": "number" },
+        "roomsCount": { "type": "number" },
+        "bedsCount": { "type": "number" },
+        "floorNumber": { "type": "number" },
+        "amenities": { "type": "array" },
+        "imageUrl": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "brokerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "brokerOffice": { "type": "string", "maxLength": 80 },
+        "contactPhone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\s\\-]{8,20}$" },
+        "isFeatured": { "type": "boolean" },
+        "isBrokerVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["available", "rented", "paused"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "description",
+        "unitType",
+        "tenantGender",
+        "area",
+        "addressHint",
+        "distanceMinutes",
+        "priceEgp",
+        "roomsCount",
+        "bedsCount",
+        "floorNumber",
+        "amenities",
+        "imageUrl",
+        "brokerName",
+        "brokerOffice",
+        "contactPhone",
+        "isFeatured",
+        "isBrokerVerified",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookingInquiry": {
+      "title": "BookingInquiry",
+      "description": "Student inspection or rental inquiry sent to a broker for a specific listing.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingTitle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "brokerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "studentPhone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\s\\-]{8,20}$" },
+        "moveInDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["new", "contacted", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "listingId",
+        "listingTitle",
+        "brokerId",
+        "studentId",
+        "studentName",
+        "studentPhone",
+        "moveInDate",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubscriptionRequest": {
+      "title": "SubscriptionRequest",
+      "description": "Broker payment request for monthly subscription tiers or featured listing upgrades.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brokerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "contactPhone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\s\\-]{8,20}$" },
+        "requestType": { "type": "string", "enum": ["plan_pro", "plan_agency", "featured_boost"] },
+        "amountEgp": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["vodafone_cash", "instapay"] },
+        "transferReference": { "type": "string", "minLength": 4, "maxLength": 60 },
+        "targetListingId": { "type": "string", "maxLength": 128 },
+        "targetListingTitle": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "brokerName",
+        "contactPhone",
+        "requestType",
+        "amountEgp",
+        "paymentMethod",
+        "transferReference",
+        "targetListingId",
+        "targetListingTitle",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedFavorite": {
+      "title": "SavedFavorite",
+      "description": "Saved favorite listing reference under a user's private subcollection.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "createdAt"]
+    },
+    "PropertyRequest": {
+      "title": "PropertyRequest",
+      "description": "Custom housing request submitted by a client with full contact details and desired specifications, answered by platform admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "clientPhone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\s\\-]{8,20}$" },
+        "clientWhatsapp": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^[0-9+\\s\\-]{8,20}$" },
+        "clientEmail": { "type": "string", "format": "email", "maxLength": 120 },
+        "clientCollegeOrJob": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "clientCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "unitType": { "type": "string", "enum": ["apartment", "room", "bed", "studio"] },
+        "tenantGender": { "type": "string", "enum": ["male", "female", "family"] },
+        "preferredArea": { "type": "string", "enum": ["gate", "corniche", "taqseem", "university_st", "akhssas"] },
+        "maxBudgetEgp": { "type": "number" },
+        "roomsNeeded": { "type": "number" },
+        "moveInDate": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "requiredAmenities": { "type": "array" },
+        "notes": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "searching", "fulfilled", "closed"] },
+        "adminReply": { "type": "string", "maxLength": 1000 },
+        "matchedListingId": { "type": "string", "maxLength": 128 },
+        "matchedListingTitle": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "clientName",
+        "clientPhone",
+        "clientWhatsapp",
+        "clientEmail",
+        "clientCollegeOrJob",
+        "clientCity",
+        "unitType",
+        "tenantGender",
+        "preferredArea",
+        "maxBudgetEgp",
+        "roomsNeeded",
+        "moveInDate",
+        "requiredAmenities",
+        "notes",
+        "status",
+        "adminReply",
+        "matchedListingId",
+        "matchedListingTitle",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles and subscription entitlements."
+    },
+    "/users/{userId}/favorites/{listingId}": {
+      "schema": { "$ref": "#/entities/SavedFavorite" },
+      "description": "User-owned saved favorite housing listings."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator identities."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/HousingListing" },
+      "description": "Housing units (apartments, rooms, beds, studios) available in Damarees, Minya."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/BookingInquiry" },
+      "description": "Inspection and booking inquiries sent from students to brokers."
+    },
+    "/subscriptionRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRequest" },
+      "description": "Monetization requests for broker subscriptions and featured listing boosts."
+    },
+    "/propertyRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PropertyRequest" },
+      "description": "Custom client housing requests with full client profile and admin fulfillment replies."
+    }
+  }
+}

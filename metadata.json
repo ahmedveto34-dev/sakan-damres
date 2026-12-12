@@ -1,0 +1,6 @@
+{
+  "name": "سكن دماريس | Sakan Damarees",
+  "description": "منصة متخصصة في عرض الشقق والغرف والوحدات السكنية للإيجار في منطقة دماريس بمحافظة المنيا – مصر، لطلاب الجامعات والسماسرة وأصحاب العقارات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
