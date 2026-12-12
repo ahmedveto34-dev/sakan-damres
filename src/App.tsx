@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { AdminDashboard } from './components/AdminDashboard';
 import { BrokerDashboard } from './components/BrokerDashboard';
 import { ExploreView } from './components/ExploreView';
@@ -69,6 +76,32 @@ import {
 
 const LOCAL_FAVS_KEY = 'sakan_damarees_favs_v1';
 const LOCAL_GUEST_REQUESTS_KEY = 'sakan_damarees_guest_requests_v1';
+const POST_AUTH_VIEW_KEY = 'sakan_damarees_post_auth_view';
+
+function isStandaloneWindow(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.self === window.top;
+  } catch {
+    return false;
+  }
+}
+
+function formatAuthErrorArabic(code?: string): string {
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  if (code === 'auth/unauthorized-domain') {
+    return `النطاق الحالي (${host}) غير مضاف بعد في قائمة النطاقات المصرح بها داخل Firebase Authentication. أضف "${host}" في Firebase Console ← Authentication ← Settings ← Authorized domains.`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'المتصفح منع النافذة المنبثقة. اضغط "الدخول بدون نافذة منبثقة" أو اسمح بالنوافذ المنبثقة لهذا الموقع.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية.';
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return 'هذا المتصفح لا يدعم نافذة تسجيل الدخول المنبثقة. استخدم زر الدخول بالتوجيه المباشر.';
+  }
+  return `تعذر إتمام تسجيل الدخول${code ? ` (${code})` : ''}. حاول مجدداً أو استخدم الدخول بالتوجيه المباشر.`;
+}
 
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('explore');
@@ -132,6 +165,8 @@ export default function App() {
     targetListing?: HousingListing | null;
   } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const standalone = useMemo(() => isStandaloneWindow(), []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -154,6 +189,33 @@ export default function App() {
   useEffect(() => {
     void refreshCatalog();
   }, [refreshCatalog]);
+
+  // Complete redirect sign-in if returning from Google OAuth redirect
+  useEffect(() => {
+    void getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          setAuthError(null);
+          showToast('تم تسجيل الدخول بنجاح.');
+          try {
+            const targetView = sessionStorage.getItem(POST_AUTH_VIEW_KEY);
+            sessionStorage.removeItem(POST_AUTH_VIEW_KEY);
+            if (targetView === 'admin') {
+              setAdminUnlocked(true);
+              setActiveView('admin');
+            }
+          } catch {
+            // Ignore sessionStorage restrictions
+          }
+        }
+      })
+      .catch((err: unknown) => {
+        const code = (err as { code?: string })?.code;
+        const msg = formatAuthErrorArabic(code);
+        setAuthError(msg);
+        showToast(msg);
+      });
+  }, [showToast]);
 
   // Auth listener
   useEffect(() => {
@@ -277,12 +339,53 @@ export default function App() {
   const displayedListings = usingPreviewFallback ? previewSamples : liveListings;
 
   // Handlers
-  const handleSignIn = async () => {
+  const handleSignIn = async (preferRedirect = false) => {
+    setAuthError(null);
+    if (activeView === 'admin' && adminUnlocked) {
+      try {
+        sessionStorage.setItem(POST_AUTH_VIEW_KEY, 'admin');
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+    }
+
+    if (preferRedirect && standalone) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        const msg = formatAuthErrorArabic(code);
+        setAuthError(msg);
+        showToast(msg);
+      }
+      return;
+    }
+
     try {
       await signInWithPopup(auth, googleProvider);
+      setAuthError(null);
       showToast('تم تسجيل الدخول بنجاح.');
-    } catch {
-      showToast('تعذر إتمام تسجيل الدخول. تأكد من السماح بالنوافذ المنبثقة.');
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      // Automatic seamless redirect fallback when popups are blocked on standalone deployed sites (e.g. Vercel)
+      if (
+        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') &&
+        standalone
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr: unknown) {
+          const rCode = (redirectErr as { code?: string })?.code;
+          const rMsg = formatAuthErrorArabic(rCode);
+          setAuthError(rMsg);
+          showToast(rMsg);
+          return;
+        }
+      }
+      const msg = formatAuthErrorArabic(code);
+      setAuthError(msg);
+      showToast(msg);
     }
   };
 
@@ -677,20 +780,53 @@ export default function App() {
             />
           ) : (
             <section className="max-w-lg mx-auto px-4 sm:px-6 py-20 text-center">
-              <div className="bg-white border border-[#E5E0D5] rounded-2xl p-8">
-                <h1 className="font-display text-2xl font-extrabold text-[#0B1320] mb-2">
-                  مطلوب تسجيل الدخول بحساب الإدارة
-                </h1>
-                <p className="text-sm text-stone-600 leading-relaxed mb-6">
-                  تم التحقق من الرقم السري بنجاح. لحماية بيانات العملاء وقاعدة البيانات، يرجى تسجيل الدخول بحساب Google المعتمد لصاحب المنصة.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleSignIn()}
-                  className="px-6 py-3 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors cursor-pointer"
-                >
-                  تسجيل الدخول بحساب Google
-                </button>
+              <div className="bg-white border border-[#E5E0D5] rounded-2xl p-8 space-y-5">
+                <div>
+                  <h1 className="font-display text-2xl font-extrabold text-[#0B1320] mb-2">
+                    مطلوب تسجيل الدخول بحساب الإدارة
+                  </h1>
+                  <p className="text-sm text-stone-600 leading-relaxed">
+                    {user
+                      ? `أنت مسجل حالياً بالبريد (${user.email || 'غير معروف'})، لكن لوحة الإدارة مخصصة لحساب صاحب المنصة المعتمد فقط.`
+                      : 'تم التحقق من الرقم السري بنجاح. لحماية بيانات العملاء وقاعدة البيانات، يرجى تسجيل الدخول بحساب Google المعتمد لصاحب المنصة.'}
+                  </p>
+                </div>
+
+                {authError && (
+                  <div className="text-right text-xs text-[#8A611C] bg-[#FAF5EA] border border-[#DFC793] rounded-xl p-3.5 leading-relaxed">
+                    {authError}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleSignIn(false)}
+                    className="w-full px-6 py-3 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors cursor-pointer"
+                  >
+                    تسجيل الدخول بحساب Google
+                  </button>
+
+                  {standalone && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSignIn(true)}
+                      className="w-full px-6 py-2.5 text-xs font-semibold text-[#0B1320] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#DDD7C9] rounded-lg transition-colors cursor-pointer"
+                    >
+                      الدخول بدون نافذة منبثقة (توجيه مباشر)
+                    </button>
+                  )}
+
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      className="w-full px-4 py-2 text-xs font-medium text-stone-600 hover:text-[#0B1320] cursor-pointer"
+                    >
+                      تسجيل الخروج وتبديل الحساب
+                    </button>
+                  )}
+                </div>
               </div>
             </section>
           ))}
