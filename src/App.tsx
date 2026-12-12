@@ -42,8 +42,17 @@ import {
   type PropertyRequestPayload,
 } from './lib/housingService';
 import {
+  fetchWhatsAppConfigStatus,
+  sendWhatsAppAdminReply,
+  sendWhatsAppWelcomeMessage,
+  type WhatsAppDeliveryResult,
+} from './lib/whatsappService';
+import {
+  AREA_LABELS,
   INITIAL_DAMAREES_TEMPLATES,
+  PROPERTY_REQUEST_STATUS_LABELS,
   PROTECTED_PAGES_PIN,
+  UNIT_TYPE_LABELS,
   type AccountType,
   type BookingInquiry,
   type HousingListing,
@@ -83,6 +92,7 @@ export default function App() {
   const [adminListings, setAdminListings] = useState<HousingListing[]>([]);
   const [adminSubRequests, setAdminSubRequests] = useState<SubscriptionRequest[]>([]);
   const [adminPropertyRequests, setAdminPropertyRequests] = useState<PropertyRequest[]>([]);
+  const [whatsappAutoEnabled, setWhatsappAutoEnabled] = useState(false);
   const [adminLoading, setAdminLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
@@ -217,15 +227,17 @@ export default function App() {
     if (!user || !isAdmin) return;
     setAdminLoading(true);
     try {
-      const [allL, allSubReqs, allPropReqs] = await Promise.all([
+      const [allL, allSubReqs, allPropReqs, waConfigured] = await Promise.all([
         fetchAllListingsAdmin(),
         fetchAllSubscriptionRequestsAdmin(),
         fetchAllPropertyRequestsAdmin(),
+        fetchWhatsAppConfigStatus(),
       ]);
       allPropReqs.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
       setAdminListings(allL);
       setAdminSubRequests(allSubReqs);
       setAdminPropertyRequests(allPropReqs);
+      setWhatsappAutoEnabled(waConfigured);
     } finally {
       setAdminLoading(false);
     }
@@ -383,14 +395,37 @@ export default function App() {
     }
   };
 
-  const handleSubmitPropertyRequest = async (payload: PropertyRequestPayload) => {
-    if (!user) return;
+  const handleSubmitPropertyRequest = async (
+    payload: PropertyRequestPayload,
+  ): Promise<WhatsAppDeliveryResult | null> => {
+    if (!user) return null;
     await createPropertyRequest(user.uid, payload);
-    showToast('تم إرسال طلبك بمواصفاتك لإدارة سكن دماريس بنجاح.');
+
+    let waResult: WhatsAppDeliveryResult | null = null;
+    try {
+      waResult = await sendWhatsAppWelcomeMessage({
+        clientName: payload.clientName,
+        clientWhatsapp: payload.clientWhatsapp,
+        unitTypeLabel: UNIT_TYPE_LABELS[payload.unitType],
+        areaLabel: AREA_LABELS[payload.preferredArea],
+        maxBudgetEgp: payload.maxBudgetEgp,
+        roomsNeeded: payload.roomsNeeded,
+        moveInDate: payload.moveInDate,
+      });
+    } catch {
+      waResult = null;
+    }
+
+    showToast(
+      waResult?.delivered
+        ? 'تم إرسال طلبك ووصول رسالة الترحيب على الواتساب تلقائياً.'
+        : 'تم إرسال طلبك لإدارة سكن دماريس بنجاح.',
+    );
     await refreshMyPropertyRequests();
     if (isAdmin) {
       await refreshAdminData();
     }
+    return waResult;
   };
 
   const handleOpenMatchedListing = (listingId: string) => {
@@ -406,17 +441,40 @@ export default function App() {
   };
 
   const handleReplyPropertyRequestAdmin = async (
-    requestId: string,
+    req: PropertyRequest,
     payload: {
       status: PropertyRequestStatus;
       adminReply: string;
       matchedListingId: string;
       matchedListingTitle: string;
     },
-  ) => {
-    await replyToPropertyRequestAdmin(requestId, payload);
-    showToast('تم حفظ وإرسال رد الإدارة إلى العميل بنجاح.');
+  ): Promise<WhatsAppDeliveryResult | null> => {
+    await replyToPropertyRequestAdmin(req.id, payload);
+
+    let waResult: WhatsAppDeliveryResult | null = null;
+    if (payload.adminReply.trim().length >= 2) {
+      try {
+        waResult = await sendWhatsAppAdminReply({
+          clientName: req.clientName,
+          clientWhatsapp: req.clientWhatsapp || req.clientPhone,
+          unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
+          areaLabel: AREA_LABELS[req.preferredArea],
+          statusLabel: PROPERTY_REQUEST_STATUS_LABELS[payload.status],
+          adminReply: payload.adminReply,
+          matchedListingTitle: payload.matchedListingTitle,
+        });
+      } catch {
+        waResult = null;
+      }
+    }
+
+    showToast(
+      waResult?.delivered
+        ? 'تم حفظ الرد وإرساله تلقائياً إلى واتساب العميل.'
+        : 'تم حفظ الرد وتجهيز رسالة واتساب للعميل.',
+    );
     await Promise.all([refreshAdminData(), refreshMyPropertyRequests()]);
+    return waResult;
   };
 
   const handleDeletePropertyRequestAdmin = async (requestId: string) => {
@@ -558,6 +616,7 @@ export default function App() {
               allListings={adminListings}
               allSubRequests={adminSubRequests}
               allPropertyRequests={adminPropertyRequests}
+              whatsappAutoEnabled={whatsappAutoEnabled}
               loading={adminLoading}
               seeding={seeding}
               onSeedSampleListings={handleSeedSampleListings}

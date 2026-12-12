@@ -5,15 +5,18 @@ import {
   CheckCircle2,
   Clock,
   FileText,
+  MessageCircle,
   Send,
 } from 'lucide-react';
 import {
   AMENITY_LABELS,
   AREA_LABELS,
   GENDER_LABELS,
+  PAYMENT_RECEIVER_PHONE,
   PHONE_REGEX,
   PROPERTY_REQUEST_STATUS_LABELS,
   UNIT_TYPE_LABELS,
+  cleanPhoneForWhatsApp,
   formatEgp,
   type AmenityKey,
   type DamareesArea,
@@ -23,6 +26,7 @@ import {
   type UserProfile,
 } from '../types/housing';
 import type { PropertyRequestPayload } from '../lib/housingService';
+import type { WhatsAppDeliveryResult } from '../lib/whatsappService';
 
 interface PropertyRequestViewProps {
   isSignedIn: boolean;
@@ -30,7 +34,9 @@ interface PropertyRequestViewProps {
   myRequests: PropertyRequest[];
   loading: boolean;
   onSignIn: () => void;
-  onSubmitRequest: (payload: PropertyRequestPayload) => Promise<void>;
+  onSubmitRequest: (
+    payload: PropertyRequestPayload,
+  ) => Promise<WhatsAppDeliveryResult | null>;
   onOpenMatchedListing: (listingId: string) => void;
 }
 
@@ -69,6 +75,8 @@ export function PropertyRequestView({
 
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [welcomeDelivery, setWelcomeDelivery] = useState<WhatsAppDeliveryResult | null>(null);
+  const [lastSubmittedSummary, setLastSubmittedSummary] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
@@ -129,8 +137,9 @@ export function PropertyRequestView({
     }
 
     setSubmitting(true);
+    setWelcomeDelivery(null);
     try {
-      await onSubmitRequest({
+      const payload: PropertyRequestPayload = {
         clientName: clientName.trim(),
         clientPhone: clientPhone.trim(),
         clientWhatsapp: clientWhatsapp.trim(),
@@ -145,9 +154,16 @@ export function PropertyRequestView({
         moveInDate: moveInDate.trim() || 'فوراً',
         requiredAmenities,
         notes: notes.trim(),
-      });
+      };
+      const waResult = await onSubmitRequest(payload);
+      setWelcomeDelivery(waResult);
+      setLastSubmittedSummary(
+        `السلام عليكم إدارة سكن دماريس، قدّمت طلب عقار باسم ${payload.clientName} (${UNIT_TYPE_LABELS[payload.unitType]} - ${AREA_LABELS[payload.preferredArea]} - ميزانية حتى ${formatEgp(payload.maxBudgetEgp)} ج.م).`,
+      );
       setSuccessMsg(
-        'تم تسجيل طلبك بنجاح وإرساله لإدارة سكن دماريس. ستقوم الإدارة بتوفير العقار المناسب والرد عليك هنا وعبر واتساب فور توفره.',
+        waResult?.delivered
+          ? 'تم تسجيل طلبك وإرسال رسالة الترحيب التلقائية إلى رقم الواتساب الخاص بك بنجاح.'
+          : 'تم تسجيل طلبك بنجاح وتجهيز رسالة الترحيب والتأكيد عبر واتساب.',
       );
       setNotes('');
     } catch {
@@ -439,9 +455,34 @@ export function PropertyRequestView({
           )}
 
           {successMsg && (
-            <div className="text-xs font-medium text-[#082920] bg-[#ECF3F0] border border-[#0D3B2E]/25 rounded-lg px-4 py-3 flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#0D3B2E] mt-0.5 shrink-0" />
-              <span>{successMsg}</span>
+            <div className="rounded-xl bg-[#ECF3F0] border border-[#0D3B2E]/25 p-4 space-y-3">
+              <div className="text-xs font-bold text-[#082920] flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#0D3B2E] mt-0.5 shrink-0" />
+                <span>{successMsg}</span>
+              </div>
+
+              {welcomeDelivery?.messageText && (
+                <div className="bg-white border border-[#E5E0D5] rounded-lg p-3.5 text-xs text-stone-700 leading-relaxed whitespace-pre-line">
+                  <div className="text-[11px] font-bold text-[#8A611C] mb-1.5">
+                    {welcomeDelivery.delivered
+                      ? 'نسخة رسالة الترحيب المرسلة تلقائياً على واتساب:'
+                      : 'رسالة الترحيب الاحترافية الجاهزة على واتساب:'}
+                  </div>
+                  {welcomeDelivery.messageText}
+                </div>
+              )}
+
+              {welcomeDelivery && !welcomeDelivery.delivered && (
+                <a
+                  href={`https://wa.me/${cleanPhoneForWhatsApp(PAYMENT_RECEIVER_PHONE)}?text=${encodeURIComponent(lastSubmittedSummary)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  تأكيد واستلام الرد عبر واتساب الإدارة الآن
+                </a>
+              )}
             </div>
           )}
 

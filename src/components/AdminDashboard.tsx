@@ -27,11 +27,13 @@ import {
   type PropertyRequestStatus,
   type SubscriptionRequest,
 } from '../types/housing';
+import type { WhatsAppDeliveryResult } from '../lib/whatsappService';
 
 interface AdminDashboardProps {
   allListings: HousingListing[];
   allSubRequests: SubscriptionRequest[];
   allPropertyRequests: PropertyRequest[];
+  whatsappAutoEnabled: boolean;
   loading: boolean;
   seeding: boolean;
   onSeedSampleListings: () => Promise<void>;
@@ -43,14 +45,14 @@ interface AdminDashboardProps {
     note: string,
   ) => Promise<void>;
   onReplyPropertyRequest: (
-    requestId: string,
+    req: PropertyRequest,
     payload: {
       status: PropertyRequestStatus;
       adminReply: string;
       matchedListingId: string;
       matchedListingTitle: string;
     },
-  ) => Promise<void>;
+  ) => Promise<WhatsAppDeliveryResult | null>;
   onDeletePropertyRequest: (requestId: string) => Promise<void>;
 }
 
@@ -60,6 +62,7 @@ export function AdminDashboard({
   allListings,
   allSubRequests,
   allPropertyRequests,
+  whatsappAutoEnabled,
   loading,
   seeding,
   onSeedSampleListings,
@@ -77,6 +80,7 @@ export function AdminDashboard({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [statusDrafts, setStatusDrafts] = useState<Record<string, PropertyRequestStatus>>({});
   const [matchedListingDrafts, setMatchedListingDrafts] = useState<Record<string, string>>({});
+  const [waDeliveries, setWaDeliveries] = useState<Record<string, WhatsAppDeliveryResult>>({});
 
   const confirmedRevenue = allSubRequests
     .filter((r) => r.status === 'approved')
@@ -105,12 +109,15 @@ export function AdminDashboard({
 
     setProcessingId(req.id);
     try {
-      await onReplyPropertyRequest(req.id, {
+      const waResult = await onReplyPropertyRequest(req, {
         status: nextStatus,
         adminReply: replyText,
         matchedListingId: listingId,
         matchedListingTitle: matchedListing ? matchedListing.title : req.matchedListingTitle,
       });
+      if (waResult) {
+        setWaDeliveries((prev) => ({ ...prev, [req.id]: waResult }));
+      }
     } finally {
       setProcessingId(null);
     }
@@ -212,6 +219,12 @@ export function AdminDashboard({
         </div>
       ) : tab === 'property_requests' ? (
         <div className="space-y-5">
+          <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-5 py-3.5 text-xs text-[#0B1320] leading-relaxed">
+            {whatsappAutoEnabled
+              ? 'الربط التلقائي عبر Meta WhatsApp Cloud API مفعّل: تصل رسالة الترحيب وردود الإدارة تلقائياً إلى واتساب العميل فور الحفظ.'
+              : 'ملاحظة: لتفعيل الإرسال الصامت التلقائي 100% عبر واتساب، أضف مفاتيح WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID في إعدادات Secrets. وحتى ذلك الحين تُجهَّز الرسالة الاحترافية تلقائياً للإرسال بضغطة واحدة عبر واتساب.'}
+          </div>
+
           {allPropertyRequests.length === 0 ? (
             <div className="bg-white border border-[#E5E0D5] rounded-xl p-12 text-center text-sm text-stone-500">
               لا توجد طلبات عقار مخصصة من العملاء حتى الآن. عندما يقدم عميل طلباً من صفحة "اطلب سكنك" سيظهر هنا بكامل بياناته للرد الفوري.
@@ -416,17 +429,21 @@ export function AdminDashboard({
                           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
-                          {processingId === req.id ? 'جارٍ الحفظ...' : 'حفظ وإرسال الرد للعميل'}
+                          {processingId === req.id
+                            ? 'جارٍ الحفظ والإرسال...'
+                            : whatsappAutoEnabled
+                              ? 'حفظ وإرسال تلقائي عبر واتساب'
+                              : 'حفظ وتجهيز رد واتساب'}
                         </button>
 
                         <a
-                          href={`https://wa.me/${waNum}?text=${waMsg}`}
+                          href={waDeliveries[req.id]?.whatsappUrl || `https://wa.me/${waNum}?text=${waMsg}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors"
                         >
                           <MessageCircle className="w-3.5 h-3.5 text-[#0D3B2E]" />
-                          إرسال الرد واتساب
+                          فتح وإرسال عبر واتساب
                         </a>
 
                         <a
@@ -437,6 +454,16 @@ export function AdminDashboard({
                           اتصال
                         </a>
                       </div>
+
+                      {waDeliveries[req.id] && (
+                        <div className="p-3 rounded-lg bg-[#ECF3F0] border border-[#0D3B2E]/20 text-xs text-[#082920] space-y-1.5">
+                          <div className="font-bold">
+                            {waDeliveries[req.id].delivered
+                              ? 'تم إرسال الرد تلقائياً إلى واتساب العميل عبر Cloud API.'
+                              : 'تم حفظ الرد في حساب العميل وتجهيز رسالة واتساب الاحترافية — اضغط "فتح وإرسال عبر واتساب" لإرسالها فوراً.'}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
