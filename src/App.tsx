@@ -172,7 +172,7 @@ export default function App() {
     setToast(msg);
     window.setTimeout(() => {
       setToast((current) => (current === msg ? null : current));
-    }, 3600);
+    }, 6000);
   }, []);
 
   // Load public catalog
@@ -674,6 +674,21 @@ export default function App() {
         onPrimaryAction={handlePrimaryAction}
       />
 
+      {authError && activeView !== 'admin' && (
+        <div className="bg-[#FAF5EA] border-b border-[#DFC793]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4 text-xs text-[#8A611C]">
+            <span className="leading-relaxed">{authError}</span>
+            <button
+              type="button"
+              onClick={() => setAuthError(null)}
+              className="font-bold text-[#0B1320] hover:underline shrink-0 cursor-pointer"
+            >
+              إغلاق
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1">
         {activeView === 'explore' && (
           <ExploreView
@@ -807,7 +822,7 @@ export default function App() {
                     تسجيل الدخول بحساب Google
                   </button>
 
-                  {standalone && (
+                  {standalone ? (
                     <button
                       type="button"
                       onClick={() => void handleSignIn(true)}
@@ -815,6 +830,15 @@ export default function App() {
                     >
                       الدخول بدون نافذة منبثقة (توجيه مباشر)
                     </button>
+                  ) : (
+                    <a
+                      href={typeof window !== 'undefined' ? window.location.href : '/'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center px-6 py-2.5 text-xs font-semibold text-[#0B1320] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#DDD7C9] rounded-lg transition-colors"
+                    >
+                      فتح المنصة في تبويب مستقل لتسجيل الدخول
+                    </a>
                   )}
 
                   {user && (
