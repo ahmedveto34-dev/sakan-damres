@@ -312,21 +312,32 @@ export function AdminDashboard({
                               {req.clientWhatsapp}
                             </span>
                           </div>
-                          <div className="flex items-center gap-1.5 sm:col-span-2">
-                            <Mail className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                            <span>البريد:</span>
-                            <span dir="ltr" className="font-mono text-stone-800 truncate">
-                              {req.clientEmail}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <UserCheck className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                            <span>الكلية / الوظيفة: {req.clientCollegeOrJob}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                            <span>المحافظة / المركز: {req.clientCity}</span>
-                          </div>
+                          {req.clientEmail && (
+                            <div className="flex items-center gap-1.5 sm:col-span-2">
+                              <Mail className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                              <span>البريد:</span>
+                              <span dir="ltr" className="font-mono text-stone-800 truncate">
+                                {req.clientEmail}
+                              </span>
+                            </div>
+                          )}
+                          {req.clientCollegeOrJob && (
+                            <div className="flex items-center gap-1.5">
+                              <UserCheck className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                              <span>الكلية / الوظيفة: {req.clientCollegeOrJob}</span>
+                            </div>
+                          )}
+                          {req.clientCity && (
+                            <div className="flex items-center gap-1.5">
+                              <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                              <span>المحافظة / المركز: {req.clientCity}</span>
+                            </div>
+                          )}
+                          {req.userId === 'guest' && (
+                            <div className="text-[11px] font-semibold text-[#8A611C] sm:col-span-2">
+                              طلب مباشر برقم الهاتف (بدون حساب بريد)
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -347,9 +358,11 @@ export function AdminDashboard({
                             {req.requiredAmenities.map((a) => AMENITY_LABELS[a]).join('، ')}
                           </div>
                         )}
-                        <p className="text-xs text-stone-700 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg p-3 leading-relaxed">
-                          {req.notes}
-                        </p>
+                        {req.notes && (
+                          <p className="text-xs text-stone-700 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg p-3 leading-relaxed">
+                            {req.notes}
+                          </p>
+                        )}
                       </div>
                     </div>
 

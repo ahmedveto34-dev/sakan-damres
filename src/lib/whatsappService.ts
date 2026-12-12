@@ -41,7 +41,18 @@ export async function sendWhatsAppWelcomeMessage(payload: {
   roomsNeeded: number;
   moveInDate: string;
 }): Promise<WhatsAppDeliveryResult> {
-  const headers = await getAuthHeaders();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'SakanDamareesApp',
+  };
+  if (auth.currentUser) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // Proceed as guest if token retrieval fails
+    }
+  }
   const res = await fetch('/api/whatsapp/welcome', {
     method: 'POST',
     headers,

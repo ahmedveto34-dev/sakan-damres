@@ -573,12 +573,15 @@ export async function createPropertyRequest(
 ): Promise<string> {
   const ref = doc(collection(db, 'propertyRequests'));
   const path = `propertyRequests/${ref.id}`;
+  const cleanPhone = sanitizeStr(payload.clientPhone, 20);
+  const cleanWhatsapp = sanitizeStr(payload.clientWhatsapp, 20) || cleanPhone;
+  const cleanMoveIn = sanitizeStr(payload.moveInDate, 40) || 'فوراً';
   try {
     await setDoc(ref, {
-      userId,
+      userId: userId || 'guest',
       clientName: sanitizeStr(payload.clientName, 80),
-      clientPhone: sanitizeStr(payload.clientPhone, 20),
-      clientWhatsapp: sanitizeStr(payload.clientWhatsapp, 20),
+      clientPhone: cleanPhone,
+      clientWhatsapp: cleanWhatsapp,
       clientEmail: sanitizeStr(payload.clientEmail, 120),
       clientCollegeOrJob: sanitizeStr(payload.clientCollegeOrJob, 100),
       clientCity: sanitizeStr(payload.clientCity, 80),
@@ -587,7 +590,7 @@ export async function createPropertyRequest(
       preferredArea: payload.preferredArea,
       maxBudgetEgp: clampInt(payload.maxBudgetEgp, 200, 50000),
       roomsNeeded: clampInt(payload.roomsNeeded, 1, 10),
-      moveInDate: sanitizeStr(payload.moveInDate, 40),
+      moveInDate: cleanMoveIn.length >= 2 ? cleanMoveIn : 'فوراً',
       requiredAmenities: sanitizeAmenities(payload.requiredAmenities),
       notes: sanitizeStr(payload.notes, 1000),
       status: 'pending' as PropertyRequestStatus,

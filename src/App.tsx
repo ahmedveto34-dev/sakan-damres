@@ -67,6 +67,7 @@ import {
 } from './types/housing';
 
 const LOCAL_FAVS_KEY = 'sakan_damarees_favs_v1';
+const LOCAL_GUEST_REQUESTS_KEY = 'sakan_damarees_guest_requests_v1';
 
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('explore');
@@ -85,6 +86,14 @@ export default function App() {
   const [studentInquiries, setStudentInquiries] = useState<BookingInquiry[]>([]);
   const [mySubRequests, setMySubRequests] = useState<SubscriptionRequest[]>([]);
   const [myPropertyRequests, setMyPropertyRequests] = useState<PropertyRequest[]>([]);
+  const [guestPropertyRequests, setGuestPropertyRequests] = useState<PropertyRequest[]>(() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_GUEST_REQUESTS_KEY);
+      return raw ? (JSON.parse(raw) as PropertyRequest[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [brokerLoading, setBrokerLoading] = useState(false);
   const [myRequestsLoading, setMyRequestsLoading] = useState(false);
 
@@ -398,14 +407,48 @@ export default function App() {
   const handleSubmitPropertyRequest = async (
     payload: PropertyRequestPayload,
   ): Promise<WhatsAppDeliveryResult | null> => {
-    if (!user) return null;
-    await createPropertyRequest(user.uid, payload);
+    const requesterId = user?.uid || 'guest';
+    const createdId = await createPropertyRequest(requesterId, payload);
+
+    if (!user) {
+      const localEntry: PropertyRequest = {
+        id: createdId,
+        userId: 'guest',
+        clientName: payload.clientName,
+        clientPhone: payload.clientPhone,
+        clientWhatsapp: payload.clientWhatsapp || payload.clientPhone,
+        clientEmail: payload.clientEmail,
+        clientCollegeOrJob: payload.clientCollegeOrJob,
+        clientCity: payload.clientCity,
+        unitType: payload.unitType,
+        tenantGender: payload.tenantGender,
+        preferredArea: payload.preferredArea,
+        maxBudgetEgp: payload.maxBudgetEgp,
+        roomsNeeded: payload.roomsNeeded,
+        moveInDate: payload.moveInDate,
+        requiredAmenities: payload.requiredAmenities,
+        notes: payload.notes,
+        status: 'pending',
+        adminReply: '',
+        matchedListingId: '',
+        matchedListingTitle: '',
+      };
+      setGuestPropertyRequests((prev) => {
+        const updated = [localEntry, ...prev].slice(0, 15);
+        try {
+          localStorage.setItem(LOCAL_GUEST_REQUESTS_KEY, JSON.stringify(updated));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return updated;
+      });
+    }
 
     let waResult: WhatsAppDeliveryResult | null = null;
     try {
       waResult = await sendWhatsAppWelcomeMessage({
         clientName: payload.clientName,
-        clientWhatsapp: payload.clientWhatsapp,
+        clientWhatsapp: payload.clientWhatsapp || payload.clientPhone,
         unitTypeLabel: UNIT_TYPE_LABELS[payload.unitType],
         areaLabel: AREA_LABELS[payload.preferredArea],
         maxBudgetEgp: payload.maxBudgetEgp,
@@ -421,7 +464,9 @@ export default function App() {
         ? 'تم إرسال طلبك ووصول رسالة الترحيب على الواتساب تلقائياً.'
         : 'تم إرسال طلبك لإدارة سكن دماريس بنجاح.',
     );
-    await refreshMyPropertyRequests();
+    if (user) {
+      await refreshMyPropertyRequests();
+    }
     if (isAdmin) {
       await refreshAdminData();
     }
@@ -545,8 +590,8 @@ export default function App() {
             isSignedIn={Boolean(user)}
             userProfile={userProfile}
             myRequests={myPropertyRequests}
+            guestRequests={guestPropertyRequests}
             loading={myRequestsLoading}
-            onSignIn={() => void handleSignIn()}
             onSubmitRequest={handleSubmitPropertyRequest}
             onOpenMatchedListing={handleOpenMatchedListing}
           />

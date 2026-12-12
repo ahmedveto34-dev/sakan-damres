@@ -34,22 +34,42 @@ function loadFirebaseApiKey(): string {
 
 const FIREBASE_API_KEY = loadFirebaseApiKey();
 
-// Simple in-memory rate limit per user UID (prevents WhatsApp relay abuse)
-const welcomeRateWindow = new Map<string, number[]>();
-const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const MAX_WELCOME_PER_WINDOW = 5;
+// Dual in-memory rate limiting (by caller key and destination phone) to prevent relay abuse
+const callerRateWindow = new Map<string, number[]>();
+const phoneRateWindow = new Map<string, number[]>();
+const CALLER_WINDOW_MS = 15 * 60 * 1000;
+const MAX_WELCOME_PER_CALLER = 5;
+const PHONE_WINDOW_MS = 30 * 60 * 1000;
+const MAX_WELCOME_PER_PHONE = 2;
 
-function checkRateLimit(uid: string): boolean {
+function pruneMapIfNeeded(map: Map<string, number[]>, windowMs: number): void {
+  if (map.size <= 2000) return;
   const now = Date.now();
-  const timestamps = (welcomeRateWindow.get(uid) || []).filter(
-    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
-  );
-  if (timestamps.length >= MAX_WELCOME_PER_WINDOW) {
-    welcomeRateWindow.set(uid, timestamps);
+  for (const [k, timestamps] of map.entries()) {
+    const fresh = timestamps.filter((ts) => now - ts < windowMs);
+    if (fresh.length === 0) {
+      map.delete(k);
+    } else {
+      map.set(k, fresh);
+    }
+  }
+}
+
+function checkWindowLimit(
+  map: Map<string, number[]>,
+  key: string,
+  windowMs: number,
+  maxCount: number,
+): boolean {
+  pruneMapIfNeeded(map, windowMs);
+  const now = Date.now();
+  const timestamps = (map.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (timestamps.length >= maxCount) {
+    map.set(key, timestamps);
     return false;
   }
   timestamps.push(now);
-  welcomeRateWindow.set(uid, timestamps);
+  map.set(key, timestamps);
   return true;
 }
 
@@ -247,6 +267,7 @@ function buildAdminReplyMessage(params: {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
 
   // Check WhatsApp Cloud API readiness (Admin only)
@@ -259,18 +280,16 @@ async function startServer() {
     res.json({ configured: isWhatsAppCloudConfigured() });
   });
 
-  // Automated Welcome WhatsApp message when a client creates a property request
+  // Automated Welcome WhatsApp message when a client (guest or signed-in) creates a property request
   app.post('/api/whatsapp/welcome', async (req: Request, res: Response) => {
-    const user = await verifyFirebaseBearerToken(req);
-    if (!user || !user.emailVerified) {
-      res.status(401).json({ error: 'يرجى تسجيل الدخول بحساب موثّق أولاً.' });
+    const requestedWith = req.headers['x-requested-with'];
+    if (requestedWith !== 'SakanDamareesApp') {
+      res.status(403).json({ error: 'طلب غير مصرح به.' });
       return;
     }
 
-    if (!checkRateLimit(user.uid)) {
-      res.status(429).json({ error: 'تم تجاوز الحد المؤقت للرسائل. حاول بعد قليل.' });
-      return;
-    }
+    const verifiedUser = await verifyFirebaseBearerToken(req);
+    const callerKey = verifiedUser ? `uid:${verifiedUser.uid}` : `ip:${req.ip || 'unknown'}`;
 
     const body = (req.body || {}) as Record<string, unknown>;
     const clientName = cleanText(body.clientName, 80);
@@ -284,6 +303,14 @@ async function startServer() {
     const toDigits = normalizeWhatsappDigits(rawPhone);
     if (clientName.length < 2 || !toDigits) {
       res.status(400).json({ error: 'بيانات العميل أو رقم الواتساب غير صالحة.' });
+      return;
+    }
+
+    if (
+      !checkWindowLimit(callerRateWindow, callerKey, CALLER_WINDOW_MS, MAX_WELCOME_PER_CALLER) ||
+      !checkWindowLimit(phoneRateWindow, toDigits, PHONE_WINDOW_MS, MAX_WELCOME_PER_PHONE)
+    ) {
+      res.status(429).json({ error: 'تم تجاوز الحد المؤقت للرسائل. حاول بعد قليل.' });
       return;
     }
 
