@@ -6,6 +6,16 @@ export interface WhatsAppDeliveryResult {
   whatsappUrl: string;
   messageText: string;
   detail: string;
+  metaErrorCode?: number;
+  metaSubcode?: number;
+  hint?: string;
+}
+
+export interface WhatsAppStatusResult {
+  configured: boolean;
+  verified: boolean;
+  displayPhone?: string;
+  hint?: string;
 }
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -20,15 +30,20 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   };
 }
 
-export async function fetchWhatsAppConfigStatus(): Promise<boolean> {
+export async function fetchWhatsAppConfigStatus(): Promise<WhatsAppStatusResult> {
   try {
     const headers = await getAuthHeaders();
     const res = await fetch('/api/whatsapp/status', { headers });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { configured?: boolean };
-    return Boolean(data.configured);
+    if (!res.ok) return { configured: false, verified: false };
+    const data = (await res.json()) as Partial<WhatsAppStatusResult>;
+    return {
+      configured: Boolean(data.configured),
+      verified: Boolean(data.verified),
+      displayPhone: data.displayPhone,
+      hint: data.hint,
+    };
   } catch {
-    return false;
+    return { configured: false, verified: false };
   }
 }
 

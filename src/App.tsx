@@ -46,6 +46,7 @@ import {
   sendWhatsAppAdminReply,
   sendWhatsAppWelcomeMessage,
   type WhatsAppDeliveryResult,
+  type WhatsAppStatusResult,
 } from './lib/whatsappService';
 import {
   AREA_LABELS,
@@ -101,7 +102,10 @@ export default function App() {
   const [adminListings, setAdminListings] = useState<HousingListing[]>([]);
   const [adminSubRequests, setAdminSubRequests] = useState<SubscriptionRequest[]>([]);
   const [adminPropertyRequests, setAdminPropertyRequests] = useState<PropertyRequest[]>([]);
-  const [whatsappAutoEnabled, setWhatsappAutoEnabled] = useState(false);
+  const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppStatusResult>({
+    configured: false,
+    verified: false,
+  });
   const [adminLoading, setAdminLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
@@ -246,7 +250,7 @@ export default function App() {
       setAdminListings(allL);
       setAdminSubRequests(allSubReqs);
       setAdminPropertyRequests(allPropReqs);
-      setWhatsappAutoEnabled(waConfigured);
+      setWhatsappStatus(waConfigured);
     } finally {
       setAdminLoading(false);
     }
@@ -661,7 +665,7 @@ export default function App() {
               allListings={adminListings}
               allSubRequests={adminSubRequests}
               allPropertyRequests={adminPropertyRequests}
-              whatsappAutoEnabled={whatsappAutoEnabled}
+              whatsappStatus={whatsappStatus}
               loading={adminLoading}
               seeding={seeding}
               onSeedSampleListings={handleSeedSampleListings}

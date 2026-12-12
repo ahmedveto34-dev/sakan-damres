@@ -27,13 +27,13 @@ import {
   type PropertyRequestStatus,
   type SubscriptionRequest,
 } from '../types/housing';
-import type { WhatsAppDeliveryResult } from '../lib/whatsappService';
+import type { WhatsAppDeliveryResult, WhatsAppStatusResult } from '../lib/whatsappService';
 
 interface AdminDashboardProps {
   allListings: HousingListing[];
   allSubRequests: SubscriptionRequest[];
   allPropertyRequests: PropertyRequest[];
-  whatsappAutoEnabled: boolean;
+  whatsappStatus: WhatsAppStatusResult;
   loading: boolean;
   seeding: boolean;
   onSeedSampleListings: () => Promise<void>;
@@ -62,7 +62,7 @@ export function AdminDashboard({
   allListings,
   allSubRequests,
   allPropertyRequests,
-  whatsappAutoEnabled,
+  whatsappStatus,
   loading,
   seeding,
   onSeedSampleListings,
@@ -220,9 +220,10 @@ export function AdminDashboard({
       ) : tab === 'property_requests' ? (
         <div className="space-y-5">
           <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-5 py-3.5 text-xs text-[#0B1320] leading-relaxed">
-            {whatsappAutoEnabled
-              ? 'الربط التلقائي عبر Meta WhatsApp Cloud API مفعّل: تصل رسالة الترحيب وردود الإدارة تلقائياً إلى واتساب العميل فور الحفظ.'
-              : 'ملاحظة: لتفعيل الإرسال الصامت التلقائي 100% عبر واتساب، أضف مفاتيح WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID في إعدادات Secrets. وحتى ذلك الحين تُجهَّز الرسالة الاحترافية تلقائياً للإرسال بضغطة واحدة عبر واتساب.'}
+            {whatsappStatus.verified
+              ? `الربط التلقائي عبر Meta WhatsApp Cloud API مفعّل ومتصل بنجاح${whatsappStatus.displayPhone ? ` (${whatsappStatus.displayPhone})` : ''}: تصل رسالة الترحيب وردود الإدارة تلقائياً إلى واتساب العميل.`
+              : whatsappStatus.hint ||
+                'ملاحظة: لتفعيل الإرسال الصامت التلقائي 100% عبر واتساب، أضف مفاتيح WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID في إعدادات Secrets. وحتى ذلك الحين تُجهَّز الرسالة الاحترافية تلقائياً للإرسال بضغطة واحدة عبر واتساب.'}
           </div>
 
           {allPropertyRequests.length === 0 ? (
@@ -444,7 +445,7 @@ export function AdminDashboard({
                           <Send className="w-3.5 h-3.5" />
                           {processingId === req.id
                             ? 'جارٍ الحفظ والإرسال...'
-                            : whatsappAutoEnabled
+                            : whatsappStatus.verified
                               ? 'حفظ وإرسال تلقائي عبر واتساب'
                               : 'حفظ وتجهيز رد واتساب'}
                         </button>
@@ -469,12 +470,17 @@ export function AdminDashboard({
                       </div>
 
                       {waDeliveries[req.id] && (
-                        <div className="p-3 rounded-lg bg-[#ECF3F0] border border-[#0D3B2E]/20 text-xs text-[#082920] space-y-1.5">
+                        <div className="p-3 rounded-lg bg-[#ECF3F0] border border-[#0D3B2E]/20 text-xs text-[#082920] space-y-1">
                           <div className="font-bold">
                             {waDeliveries[req.id].delivered
-                              ? 'تم إرسال الرد تلقائياً إلى واتساب العميل عبر Cloud API.'
-                              : 'تم حفظ الرد في حساب العميل وتجهيز رسالة واتساب الاحترافية — اضغط "فتح وإرسال عبر واتساب" لإرسالها فوراً.'}
+                              ? 'تم إرسال الرد تلقائياً إلى واتساب العميل بنجاح.'
+                              : 'تم حفظ الرد وتجهيز رسالة واتساب — اضغط "فتح وإرسال عبر واتساب" لإرسالها فوراً.'}
                           </div>
+                          {!waDeliveries[req.id].delivered && waDeliveries[req.id].hint && (
+                            <p className="text-[11px] text-[#8A611C] leading-relaxed">
+                              السبب التقني: {waDeliveries[req.id].hint}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>

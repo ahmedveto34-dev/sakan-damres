@@ -133,6 +133,31 @@ function isWhatsAppCloudConfigured(): boolean {
   return token.length > 10 && /^\d{6,30}$/.test(phoneId);
 }
 
+function explainMetaError(code?: number, subcode?: number, httpStatus?: number): string {
+  if (code === 190) {
+    return 'رمز الوصول WHATSAPP_ACCESS_TOKEN منتهي الصلاحية أو غير صالح (الرمز المؤقت من Meta ينتهي بعد 24 ساعة — يلزم تجديده أو إنشاء System User Token دائم).';
+  }
+  if (code === 100 && subcode === 33) {
+    return 'معرّف الرقم WHATSAPP_PHONE_NUMBER_ID غير صحيح: تأكد من نسخ "Phone number ID" من صفحة API Setup في Meta Developers وليس رقم الهاتف العادي أو WABA ID.';
+  }
+  if (code === 131030) {
+    return 'رقم واتساب العميل غير مضاف في قائمة الأرقام المسموح بها (Allowed List) في وضع التجربة بحساب Meta Developers.';
+  }
+  if (code === 131047) {
+    return 'سياسة Meta تمنع إرسال رسالة نصية حرة للعميل قبل أن يبدأ هو المحادثة خلال آخر 24 ساعة؛ فعّل قالباً معتمداً في WHATSAPP_TEMPLATE_NAME أو اطلب من العميل إرسال رسالة تأكيد أولاً.';
+  }
+  if (code === 131026 || code === 131051) {
+    return 'تعذر تسليم الرسالة لهذا الرقم — تأكد أنه رقم واتساب فعّال ومكتوب بشكل صحيح.';
+  }
+  if (code === 132000 || code === 132001) {
+    return 'اسم القالب المحدد في WHATSAPP_TEMPLATE_NAME أو لغته غير مطابق للقوالب المعتمدة في حساب Meta.';
+  }
+  if (httpStatus === 401 || httpStatus === 403) {
+    return 'بيانات الربط مع Meta WhatsApp Cloud API مرفوضة — تأكد من صلاحية التوكن وأذونات whatsapp_business_messaging.';
+  }
+  return `رفض خادم Meta إرسال الرسالة تلقائياً (HTTP ${httpStatus || 400}${code ? ` / رمز ${code}` : ''}). يمكنك الإرسال فوراً بزر واتساب المباشر.`;
+}
+
 async function deliverWhatsAppMessage(
   toDigits: string,
   bodyText: string,
@@ -142,10 +167,15 @@ async function deliverWhatsAppMessage(
   whatsappUrl: string;
   messageText: string;
   detail: string;
+  metaErrorCode?: number;
+  metaSubcode?: number;
+  hint?: string;
 }> {
   const whatsappUrl = `https://wa.me/${toDigits}?text=${encodeURIComponent(bodyText)}`;
   const accessToken = (process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
   const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  const templateName = (process.env.WHATSAPP_TEMPLATE_NAME || '').trim();
+  const templateLang = (process.env.WHATSAPP_TEMPLATE_LANG || 'ar').trim() || 'ar';
 
   if (!accessToken || !/^\d{6,30}$/.test(phoneNumberId)) {
     return {
@@ -154,6 +184,7 @@ async function deliverWhatsAppMessage(
       whatsappUrl,
       messageText: bodyText,
       detail: 'whatsapp_cloud_not_configured',
+      hint: 'لم يتم إضافة مفاتيح WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID الصحيحة بعد في Secrets.',
     };
   }
 
@@ -187,12 +218,51 @@ async function deliverWhatsAppMessage(
       };
     }
 
+    const errJson = (await metaResponse.json().catch(() => null)) as {
+      error?: { code?: number; error_subcode?: number };
+    } | null;
+    const errCode = errJson?.error?.code;
+    const errSubcode = errJson?.error?.error_subcode;
+
+    // Optional automatic template fallback when outside Meta's 24-hour customer service window
+    if (errCode === 131047 && templateName && /^[a-z0-9_]{1,120}$/.test(templateName)) {
+      const tplRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'template',
+          template: {
+            name: templateName,
+            language: { code: templateLang },
+          },
+        }),
+      });
+      if (tplRes.ok) {
+        return {
+          delivered: true,
+          mode: 'auto_cloud_api',
+          whatsappUrl,
+          messageText: bodyText,
+          detail: 'sent_template',
+        };
+      }
+    }
+
     return {
       delivered: false,
       mode: 'manual_link_fallback',
       whatsappUrl,
       messageText: bodyText,
       detail: `meta_api_status_${metaResponse.status}`,
+      metaErrorCode: errCode,
+      metaSubcode: errSubcode,
+      hint: explainMetaError(errCode, errSubcode, metaResponse.status),
     };
   } catch {
     return {
@@ -201,6 +271,7 @@ async function deliverWhatsAppMessage(
       whatsappUrl,
       messageText: bodyText,
       detail: 'network_error',
+      hint: 'تعذر الاتصال بخوادم Meta WhatsApp مؤقتاً. يمكنك الإرسال بزر واتساب المباشر.',
     };
   }
 }
@@ -270,14 +341,64 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
 
-  // Check WhatsApp Cloud API readiness (Admin only)
+  // Check WhatsApp Cloud API readiness and live Meta credential health (Admin only)
   app.get('/api/whatsapp/status', async (req: Request, res: Response) => {
     const user = await verifyFirebaseBearerToken(req);
     if (!user || !user.emailVerified || user.email !== ADMIN_EMAIL) {
       res.status(403).json({ error: 'غير مصرح بالوصول.' });
       return;
     }
-    res.json({ configured: isWhatsAppCloudConfigured() });
+
+    const configured = isWhatsAppCloudConfigured();
+    if (!configured) {
+      res.json({
+        configured: false,
+        verified: false,
+        hint: 'لم يتم ضبط WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID في إعدادات Secrets بعد.',
+      });
+      return;
+    }
+
+    const accessToken = (process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+    try {
+      const checkRes = await fetch(
+        `https://graph.facebook.com/${META_GRAPH_VERSION}/${phoneNumberId}?fields=display_phone_number,verified_name`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        },
+      );
+      if (checkRes.ok) {
+        const info = (await checkRes.json()) as {
+          display_phone_number?: string;
+          verified_name?: string;
+        };
+        res.json({
+          configured: true,
+          verified: true,
+          displayPhone: info.display_phone_number || '',
+        });
+        return;
+      }
+      const errJson = (await checkRes.json().catch(() => null)) as {
+        error?: { code?: number; error_subcode?: number };
+      } | null;
+      res.json({
+        configured: true,
+        verified: false,
+        hint: explainMetaError(
+          errJson?.error?.code,
+          errJson?.error?.error_subcode,
+          checkRes.status,
+        ),
+      });
+    } catch {
+      res.json({
+        configured: true,
+        verified: false,
+        hint: 'تعذر التحقق من اتصال Meta WhatsApp Cloud API حالياً.',
+      });
+    }
   });
 
   // Automated Welcome WhatsApp message when a client (guest or signed-in) creates a property request
