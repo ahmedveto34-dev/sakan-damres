@@ -3,13 +3,17 @@ import { Check, X } from 'lucide-react';
 import {
   AMENITY_LABELS,
   AREA_LABELS,
+  DEFAULT_PLATFORM_SETTINGS,
   GENDER_LABELS,
   LISTING_IMAGE_PRESETS,
   PHONE_REGEX,
   UNIT_TYPE_LABELS,
+  formatEgp,
   type AmenityKey,
   type DamareesArea,
   type HousingListing,
+  type ListingStatus,
+  type PlatformSettings,
   type TenantGender,
   type UnitType,
   type UserProfile,
@@ -20,6 +24,8 @@ import { SmartImage } from './SmartImage';
 interface ListingFormModalProps {
   initialListing?: HousingListing | null;
   userProfile: UserProfile | null;
+  settings?: PlatformSettings;
+  isAdmin?: boolean;
   onClose: () => void;
   onSave: (payload: ListingFormPayload, editingId?: string) => Promise<void>;
 }
@@ -29,6 +35,8 @@ const ALL_AMENITIES = Object.keys(AMENITY_LABELS) as AmenityKey[];
 export function ListingFormModal({
   initialListing,
   userProfile,
+  settings = DEFAULT_PLATFORM_SETTINGS,
+  isAdmin = false,
   onClose,
   onSave,
 }: ListingFormModalProps) {
@@ -62,6 +70,11 @@ export function ListingFormModal({
   const [contactPhone, setContactPhone] = useState(
     initialListing?.contactPhone || userProfile?.phone || '',
   );
+  const [status, setStatus] = useState<ListingStatus>(initialListing?.status || 'available');
+  const [isFeatured, setIsFeatured] = useState<boolean>(Boolean(initialListing?.isFeatured));
+  const [isBrokerVerified, setIsBrokerVerified] = useState<boolean>(
+    initialListing?.isBrokerVerified ?? Boolean(userProfile?.isVerifiedBroker),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -88,8 +101,12 @@ export function ListingFormModal({
       return;
     }
     const price = Math.round(Number(priceEgp));
-    if (Number.isNaN(price) || price < 200 || price > 50000) {
-      setError('الإيجار الشهري يجب أن يكون بين 200 و 50,000 جنيه مصري.');
+    const minP = isAdmin ? 100 : settings.minPriceEgp;
+    const maxP = isAdmin ? 100000 : settings.maxPriceEgp;
+    if (Number.isNaN(price) || price < minP || price > maxP) {
+      setError(
+        `الإيجار الشهري يجب أن يكون بين ${formatEgp(minP)} و ${formatEgp(maxP)} جنيه مصري.`,
+      );
       return;
     }
     if (!PHONE_REGEX.test(contactPhone.trim())) {
@@ -99,27 +116,30 @@ export function ListingFormModal({
 
     setSaving(true);
     try {
-      await onSave(
-        {
-          title: title.trim(),
-          description: description.trim(),
-          unitType,
-          tenantGender,
-          area,
-          addressHint: addressHint.trim(),
-          distanceMinutes: Math.max(1, Math.min(60, Math.round(Number(distanceMinutes) || 5))),
-          priceEgp: price,
-          roomsCount: Math.max(1, Math.min(10, Math.round(Number(roomsCount) || 1))),
-          bedsCount: Math.max(1, Math.min(16, Math.round(Number(bedsCount) || 1))),
-          floorNumber: Math.max(0, Math.min(20, Math.round(Number(floorNumber) || 0))),
-          amenities,
-          imageUrl: imageUrl.trim() || LISTING_IMAGE_PRESETS[0].url,
-          brokerName: brokerName.trim() || userProfile?.displayName || 'وسيط عقاري',
-          brokerOffice: brokerOffice.trim(),
-          contactPhone: contactPhone.trim(),
-        },
-        initialListing?.id,
-      );
+      const payload: ListingFormPayload = {
+        title: title.trim(),
+        description: description.trim(),
+        unitType,
+        tenantGender,
+        area,
+        addressHint: addressHint.trim(),
+        distanceMinutes: Math.max(1, Math.min(60, Math.round(Number(distanceMinutes) || 5))),
+        priceEgp: price,
+        roomsCount: Math.max(1, Math.min(10, Math.round(Number(roomsCount) || 1))),
+        bedsCount: Math.max(1, Math.min(16, Math.round(Number(bedsCount) || 1))),
+        floorNumber: Math.max(0, Math.min(20, Math.round(Number(floorNumber) || 0))),
+        amenities,
+        imageUrl: imageUrl.trim() || LISTING_IMAGE_PRESETS[0].url,
+        brokerName: brokerName.trim() || userProfile?.displayName || 'وسيط عقاري',
+        brokerOffice: brokerOffice.trim(),
+        contactPhone: contactPhone.trim(),
+      };
+      if (isAdmin) {
+        payload.status = status;
+        payload.isFeatured = isFeatured;
+        payload.isBrokerVerified = isBrokerVerified;
+      }
+      await onSave(payload, initialListing?.id);
       onClose();
     } catch {
       setError('تعذر حفظ الإعلان. يرجى مراجعة الحقول والمحاولة مجدداً.');
@@ -243,8 +263,8 @@ export function ListingFormModal({
               </label>
               <input
                 type="number"
-                min={200}
-                max={50000}
+                min={isAdmin ? 100 : settings.minPriceEgp}
+                max={isAdmin ? 100000 : settings.maxPriceEgp}
                 value={priceEgp}
                 onChange={(e) => setPriceEgp(e.target.value)}
                 required
@@ -427,6 +447,55 @@ export function ListingFormModal({
               />
             </div>
           </div>
+
+          {/* Admin Full Control Options */}
+          {isAdmin && (
+            <div className="p-4 rounded-xl bg-[#FAF5EA] border border-[#DFC793] space-y-3">
+              <div className="text-xs font-bold text-[#8A611C]">
+                تحكم الإدارة المباشر في حالة وظهور الإعلان
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-700 mb-1">
+                    حالة النشر
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as ListingStatus)}
+                    className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                  >
+                    <option value="available">متاح للإيجار (ظاهر للجمهور)</option>
+                    <option value="paused">موقوف مؤقتاً (مخفي)</option>
+                    <option value="rented">تم التأجير</option>
+                  </select>
+                </div>
+
+                <label className="flex items-center gap-2.5 pt-4 sm:pt-5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isFeatured}
+                    onChange={(e) => setIsFeatured(e.target.checked)}
+                    className="w-4 h-4 accent-[#0D3B2E] rounded cursor-pointer"
+                  />
+                  <span className="text-xs font-semibold text-[#0B1320]">
+                    تمييز الإعلان في الصدارة
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-2.5 pt-1 sm:pt-5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isBrokerVerified}
+                    onChange={(e) => setIsBrokerVerified(e.target.checked)}
+                    className="w-4 h-4 accent-[#0D3B2E] rounded cursor-pointer"
+                  />
+                  <span className="text-xs font-semibold text-[#0B1320]">
+                    توثيق الإعلان (سمسار موثّق)
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
 
           {error && (
             <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">

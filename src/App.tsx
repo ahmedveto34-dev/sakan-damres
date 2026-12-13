@@ -7,6 +7,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
+import { Timestamp } from 'firebase/firestore';
 import { AdminDashboard } from './components/AdminDashboard';
 import { BrokerDashboard } from './components/BrokerDashboard';
 import { ExploreView } from './components/ExploreView';
@@ -19,6 +20,8 @@ import { PropertyRequestView } from './components/PropertyRequestView';
 import { UpgradeModal } from './components/UpgradeModal';
 import { auth, googleProvider } from './lib/firebase';
 import {
+  bulkDeleteListingsAdmin,
+  bulkUpdateListingsAdmin,
   checkIsAdmin,
   createInquiry,
   createListing,
@@ -33,14 +36,17 @@ import {
   fetchAvailableListings,
   fetchBrokerInquiries,
   fetchBrokerListings,
+  fetchPlatformSettings,
   fetchStudentInquiries,
   fetchUserFavorites,
   fetchUserPropertyRequests,
   fetchUserSubscriptionRequests,
   processSubscriptionRequestAdmin,
   replyToPropertyRequestAdmin,
+  savePlatformSettingsAdmin,
   seedInitialDamareesListings,
   toggleListingFeaturedAdmin,
+  toggleListingVerifiedAdmin,
   toggleUserFavorite,
   updateInquiryStatus,
   updateListing,
@@ -57,6 +63,7 @@ import {
 } from './lib/whatsappService';
 import {
   AREA_LABELS,
+  DEFAULT_PLATFORM_SETTINGS,
   INITIAL_DAMAREES_TEMPLATES,
   PROPERTY_REQUEST_STATUS_LABELS,
   PROTECTED_PAGES_PIN,
@@ -67,6 +74,7 @@ import {
   type InquiryStatus,
   type ListingStatus,
   type PaymentMethod,
+  type PlatformSettings,
   type PropertyRequest,
   type PropertyRequestStatus,
   type SubRequestType,
@@ -110,9 +118,12 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
-  // Public catalog state
+  // Public catalog & platform settings state
   const [liveListings, setLiveListings] = useState<HousingListing[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
+    DEFAULT_PLATFORM_SETTINGS,
+  );
 
   // Broker & client state
   const [brokerListings, setBrokerListings] = useState<HousingListing[]>([]);
@@ -175,12 +186,16 @@ export default function App() {
     }, 6000);
   }, []);
 
-  // Load public catalog
+  // Load public catalog & platform settings
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const items = await fetchAvailableListings(60);
+      const [items, settings] = await Promise.all([
+        fetchAvailableListings(60),
+        fetchPlatformSettings(),
+      ]);
       setLiveListings(items);
+      setPlatformSettings(settings);
     } finally {
       setCatalogLoading(false);
     }
@@ -223,8 +238,10 @@ export default function App() {
       setUser(currentUser);
       if (currentUser) {
         try {
+          const currentSettings = await fetchPlatformSettings();
+          setPlatformSettings(currentSettings);
           const [profile, adminFlag, favs] = await Promise.all([
-            ensureUserProfile(currentUser),
+            ensureUserProfile(currentUser, currentSettings.freeMaxListings),
             checkIsAdmin(currentUser),
             fetchUserFavorites(currentUser.uid),
           ]);
@@ -431,16 +448,32 @@ export default function App() {
       await updateListing(editingId, payload);
       showToast('تم تحديث بيانات الوحدة بنجاح.');
     } else {
-      await createListing(user.uid, payload, Boolean(userProfile?.isVerifiedBroker));
-      showToast('تم نشر إعلانك بنجاح في سكن دماريس.');
+      const isPendingModeration = !isAdmin && platformSettings.defaultListingStatus === 'paused';
+      await createListing(user.uid, payload, Boolean(userProfile?.isVerifiedBroker), {
+        defaultStatus: isAdmin ? payload.status || 'available' : platformSettings.defaultListingStatus,
+        isAdminOverride: isAdmin,
+      });
+      showToast(
+        isPendingModeration
+          ? 'تم إرسال إعلانك بنجاح، وسيظهر للجمهور فور تفعيله من إدارة المنصة.'
+          : 'تم نشر إعلانك بنجاح في سكن دماريس.',
+      );
     }
-    await Promise.all([refreshCatalog(), refreshBrokerData()]);
+    await Promise.all([
+      refreshCatalog(),
+      refreshBrokerData(),
+      isAdmin ? refreshAdminData() : Promise.resolve(),
+    ]);
   };
 
   const handleChangeListingStatus = async (listingId: string, status: ListingStatus) => {
     await updateListing(listingId, { status });
     showToast('تم تحديث حالة الوحدة.');
-    await Promise.all([refreshCatalog(), refreshBrokerData()]);
+    await Promise.all([
+      refreshCatalog(),
+      refreshBrokerData(),
+      isAdmin ? refreshAdminData() : Promise.resolve(),
+    ]);
   };
 
   const handleDeleteListing = async (listingId: string) => {
@@ -500,11 +533,12 @@ export default function App() {
     requestType: SubRequestType;
     paymentMethod: PaymentMethod;
     transferReference: string;
+    receiptImageUrl?: string;
     targetListingId?: string;
     targetListingTitle?: string;
   }) => {
     if (!user) return;
-    await createSubscriptionRequest(user.uid, payload);
+    await createSubscriptionRequest(user.uid, payload, platformSettings);
     await refreshBrokerData();
     if (isAdmin) {
       await refreshAdminData();
@@ -539,6 +573,8 @@ export default function App() {
         adminReply: '',
         matchedListingId: '',
         matchedListingTitle: '',
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
       };
       setGuestPropertyRequests((prev) => {
         const updated = [localEntry, ...prev].slice(0, 15);
@@ -604,26 +640,24 @@ export default function App() {
     await replyToPropertyRequestAdmin(req.id, payload);
 
     let waResult: WhatsAppDeliveryResult | null = null;
-    if (payload.adminReply.trim().length >= 2) {
-      try {
-        waResult = await sendWhatsAppAdminReply({
-          clientName: req.clientName,
-          clientWhatsapp: req.clientWhatsapp || req.clientPhone,
-          unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
-          areaLabel: AREA_LABELS[req.preferredArea],
-          statusLabel: PROPERTY_REQUEST_STATUS_LABELS[payload.status],
-          adminReply: payload.adminReply,
-          matchedListingTitle: payload.matchedListingTitle,
-        });
-      } catch {
-        waResult = null;
-      }
+    try {
+      waResult = await sendWhatsAppAdminReply({
+        clientName: req.clientName,
+        clientWhatsapp: req.clientWhatsapp || req.clientPhone,
+        unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
+        areaLabel: AREA_LABELS[req.preferredArea],
+        statusLabel: PROPERTY_REQUEST_STATUS_LABELS[payload.status],
+        adminReply: payload.adminReply,
+        matchedListingTitle: payload.matchedListingTitle,
+      });
+    } catch {
+      waResult = null;
     }
 
     showToast(
       waResult?.delivered
-        ? 'تم حفظ الرد وإرساله تلقائياً إلى واتساب العميل.'
-        : 'تم حفظ الرد وتجهيز رسالة واتساب للعميل.',
+        ? 'تم الحفظ وإرسال رسالة الترحيب والرد تلقائياً إلى واتساب العميل.'
+        : 'تم الحفظ وتجهيز رسالة الترحيب للعميل عبر واتساب.',
     );
     await Promise.all([refreshAdminData(), refreshMyPropertyRequests()]);
     return waResult;
@@ -653,12 +687,39 @@ export default function App() {
     await Promise.all([refreshCatalog(), refreshAdminData()]);
   };
 
+  const handleToggleVerifiedAdmin = async (listingId: string, nextVerified: boolean) => {
+    await toggleListingVerifiedAdmin(listingId, nextVerified);
+    showToast(nextVerified ? 'تم توثيق الإعلان بشارة سمسار موثّق.' : 'تم إلغاء توثيق الإعلان.');
+    await Promise.all([refreshCatalog(), refreshAdminData()]);
+  };
+
+  const handleBulkUpdateListingsAdmin = async (
+    listingIds: string[],
+    updates: { isFeatured?: boolean; status?: ListingStatus; isBrokerVerified?: boolean },
+  ) => {
+    await bulkUpdateListingsAdmin(listingIds, updates);
+    showToast(`تم تحديث ${listingIds.length} إعلان بنجاح.`);
+    await Promise.all([refreshCatalog(), refreshBrokerData(), refreshAdminData()]);
+  };
+
+  const handleBulkDeleteListingsAdmin = async (listingIds: string[]) => {
+    await bulkDeleteListingsAdmin(listingIds);
+    showToast(`تم حذف ${listingIds.length} إعلان نهائياً.`);
+    await Promise.all([refreshCatalog(), refreshBrokerData(), refreshAdminData()]);
+  };
+
+  const handleSavePlatformSettings = async (next: Omit<PlatformSettings, 'updatedAt'>) => {
+    const saved = await savePlatformSettingsAdmin(next);
+    setPlatformSettings(saved);
+    showToast('تم حفظ وتطبيق إعدادات الباقات والتمييز والمنصة بنجاح.');
+  };
+
   const handleProcessRequestAdmin = async (
     req: SubscriptionRequest,
     decision: 'approved' | 'rejected',
     note: string,
   ) => {
-    await processSubscriptionRequestAdmin(req, decision, note);
+    await processSubscriptionRequestAdmin(req, decision, note, platformSettings);
     showToast(
       decision === 'approved' ? 'تم اعتماد الطلب وتفعيل الباقة/التمييز.' : 'تم رفض الطلب.',
     );
@@ -693,6 +754,7 @@ export default function App() {
         {activeView === 'explore' && (
           <ExploreView
             listings={displayedListings}
+            maxFeaturedOnHome={platformSettings.maxFeaturedOnHome}
             usingPreviewFallback={usingPreviewFallback}
             loading={catalogLoading}
             isAdmin={isAdmin}
@@ -722,6 +784,7 @@ export default function App() {
         {activeView === 'pricing' &&
           (pricingUnlocked ? (
             <PricingView
+              settings={platformSettings}
               currentPlan={userProfile?.subscriptionPlan || 'free'}
               isSignedIn={Boolean(user)}
               onSelectPlan={(type) => handleOpenUpgrade(type)}
@@ -744,6 +807,7 @@ export default function App() {
 
         {activeView === 'broker' && (
           <BrokerDashboard
+            settings={platformSettings}
             userProfile={userProfile}
             brokerListings={brokerListings}
             incomingInquiries={incomingInquiries}
@@ -783,12 +847,27 @@ export default function App() {
               allListings={adminListings}
               allSubRequests={adminSubRequests}
               allPropertyRequests={adminPropertyRequests}
+              platformSettings={platformSettings}
               whatsappStatus={whatsappStatus}
               loading={adminLoading}
               seeding={seeding}
               onSeedSampleListings={handleSeedSampleListings}
+              onOpenNewListing={() => {
+                setEditingListing(null);
+                setFormOpen(true);
+              }}
+              onEditListing={(listing) => {
+                setEditingListing(listing);
+                setFormOpen(true);
+              }}
+              onPreviewListing={setSelectedListing}
+              onChangeListingStatus={handleChangeListingStatus}
               onToggleFeatured={handleToggleFeaturedAdmin}
+              onToggleVerified={handleToggleVerifiedAdmin}
               onDeleteListing={handleDeleteListing}
+              onBulkUpdateListings={handleBulkUpdateListingsAdmin}
+              onBulkDeleteListings={handleBulkDeleteListingsAdmin}
+              onSavePlatformSettings={handleSavePlatformSettings}
               onProcessRequest={handleProcessRequestAdmin}
               onReplyPropertyRequest={handleReplyPropertyRequestAdmin}
               onDeletePropertyRequest={handleDeletePropertyRequestAdmin}
@@ -920,6 +999,8 @@ export default function App() {
         <ListingFormModal
           initialListing={editingListing}
           userProfile={userProfile}
+          settings={platformSettings}
+          isAdmin={isAdmin}
           onClose={() => {
             setFormOpen(false);
             setEditingListing(null);
@@ -930,6 +1011,7 @@ export default function App() {
 
       {upgradeModal && user && (
         <UpgradeModal
+          settings={platformSettings}
           requestType={upgradeModal.type}
           targetListing={upgradeModal.targetListing}
           brokerListings={brokerListings}

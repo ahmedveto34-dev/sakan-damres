@@ -18,6 +18,7 @@ import {
   UNIT_TYPE_LABELS,
   cleanPhoneForWhatsApp,
   formatEgp,
+  formatRequestDateTime,
   type AmenityKey,
   type DamareesArea,
   type PropertyRequest,
@@ -514,6 +515,11 @@ export function PropertyRequestView({
                         <div className="text-xs text-stone-500 mt-0.5 tabular-nums">
                           {GENDER_LABELS[req.tenantGender]} · حتى {formatEgp(req.maxBudgetEgp)} ج.م · {req.roomsNeeded} غرف
                         </div>
+                        {formatRequestDateTime(req.createdAt) && (
+                          <div className="text-[11px] text-stone-400 mt-0.5 tabular-nums">
+                            {formatRequestDateTime(req.createdAt)}
+                          </div>
+                        )}
                       </div>
                       <span
                         className={`text-xs font-semibold whitespace-nowrap ${

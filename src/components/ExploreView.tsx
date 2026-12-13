@@ -16,6 +16,7 @@ import { SmartImage } from './SmartImage';
 
 interface ExploreViewProps {
   listings: HousingListing[];
+  maxFeaturedOnHome?: number;
   usingPreviewFallback: boolean;
   loading: boolean;
   isAdmin: boolean;
@@ -33,6 +34,7 @@ type SortMode = 'featured' | 'price_asc' | 'distance_asc';
 
 export function ExploreView({
   listings,
+  maxFeaturedOnHome = 6,
   usingPreviewFallback,
   loading,
   isAdmin,
@@ -69,16 +71,38 @@ export function ExploreView({
       return true;
     });
 
-    return [...result].sort((a, b) => {
-      if (sortBy === 'price_asc') return a.priceEgp - b.priceEgp;
-      if (sortBy === 'distance_asc') return a.distanceMinutes - b.distanceMinutes;
-      if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+    if (sortBy === 'price_asc') {
+      return [...result].sort((a, b) => a.priceEgp - b.priceEgp);
+    }
+    if (sortBy === 'distance_asc') {
+      return [...result].sort((a, b) => a.distanceMinutes - b.distanceMinutes);
+    }
+
+    const byRecency = (a: HousingListing, b: HousingListing) => {
       const aSec = a.createdAt?.seconds ?? 0;
       const bSec = b.createdAt?.seconds ?? 0;
       if (aSec !== bSec) return bSec - aSec;
       return a.priceEgp - b.priceEgp;
-    });
-  }, [listings, searchQuery, unitType, gender, area, maxPrice, savedOnly, favoriteIds, sortBy]);
+    };
+
+    const featured = result.filter((item) => item.isFeatured).sort(byRecency);
+    const pinnedFeatured = featured.slice(0, Math.max(0, maxFeaturedOnHome));
+    const pinnedIds = new Set(pinnedFeatured.map((item) => item.id));
+    const remaining = result.filter((item) => !pinnedIds.has(item.id)).sort(byRecency);
+
+    return [...pinnedFeatured, ...remaining];
+  }, [
+    listings,
+    maxFeaturedOnHome,
+    searchQuery,
+    unitType,
+    gender,
+    area,
+    maxPrice,
+    savedOnly,
+    favoriteIds,
+    sortBy,
+  ]);
 
   const stats = useMemo(() => {
     if (listings.length === 0) {

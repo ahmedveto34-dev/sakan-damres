@@ -1,4 +1,5 @@
 import { auth } from './firebase';
+import { PAYMENT_RECEIVER_PHONE, cleanPhoneForWhatsApp } from '../types/housing';
 
 export interface WhatsAppDeliveryResult {
   delivered: boolean;
@@ -16,6 +17,73 @@ export interface WhatsAppStatusResult {
   verified: boolean;
   displayPhone?: string;
   hint?: string;
+}
+
+export function buildAdminWelcomeReplyText(params: {
+  clientName: string;
+  unitTypeLabel: string;
+  areaLabel: string;
+  statusLabel: string;
+  adminReply: string;
+  matchedListingTitle: string;
+}): string {
+  const lines = [
+    '*مرحباً بك في منصة سكن دماريس | Sakan Damarees*',
+    '',
+    `أهلاً بك أ. *${params.clientName}*،`,
+    'نسعد بتواصلك معنا ويشرفنا خدمتك في توفير أفضل سكن يناسب احتياجك في منطقة دماريس.',
+    '',
+    `*بخصوص طلبك:* ${params.unitTypeLabel} — ${params.areaLabel}`,
+    `*حالة الطلب الآن:* ${params.statusLabel}`,
+  ];
+
+  if (params.matchedListingTitle) {
+    lines.push(`*الوحدة المقترحة:* ${params.matchedListingTitle}`);
+  }
+
+  if (params.adminReply.trim().length > 0) {
+    lines.push('', '*تفاصيل رد الإدارة:*', params.adminReply.trim());
+  } else {
+    lines.push(
+      '',
+      'تم استلام طلبك بنجاح ومراجعته من فريق إدارة سكن دماريس، ونعمل الآن على توفير أنسب وحدة مطابقة لمواصفاتك والتواصل معك فوراً لتحديد موعد المعاينة.',
+    );
+  }
+
+  lines.push(
+    '',
+    'يسعدنا دائماً خدمتك وتنسيق موعد المعاينة معك في أقرب وقت.',
+    `رقم الإدارة (اتصال / واتساب): ${PAYMENT_RECEIVER_PHONE}`,
+  );
+
+  return lines.join('\n');
+}
+
+function buildClientWelcomeText(params: {
+  clientName: string;
+  unitTypeLabel: string;
+  areaLabel: string;
+  maxBudgetEgp: number;
+  roomsNeeded: number;
+  moveInDate: string;
+}): string {
+  const budgetFormatted = new Intl.NumberFormat('ar-EG').format(Math.round(params.maxBudgetEgp));
+  return [
+    '*مرحباً بك في منصة سكن دماريس | Sakan Damarees*',
+    '',
+    `أهلاً بك أ. *${params.clientName}*،`,
+    'نشكرك على تواصلك معنا. تم استلام طلب العقار الخاص بك بنجاح وتحويله فوراً لفريق إدارة سكن دماريس.',
+    '',
+    '*ملخص مواصفات طلبك:*',
+    `• نوع الوحدة: ${params.unitTypeLabel}`,
+    `• النطاق المفضل: ${params.areaLabel}`,
+    `• الميزانية الشهرية: حتى ${budgetFormatted} ج.م`,
+    `• عدد الغرف: ${params.roomsNeeded} · موعد السكن: ${params.moveInDate}`,
+    '',
+    'يعمل فريقنا الآن على توفير أفضل وحدة مطابقة لمواصفاتك، وسنرسل لك الرد والتفاصيل الكاملة فور التوفير عبر واتساب.',
+    '',
+    `للتواصل المباشر مع الإدارة: ${PAYMENT_RECEIVER_PHONE}`,
+  ].join('\n');
 }
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -56,27 +124,41 @@ export async function sendWhatsAppWelcomeMessage(payload: {
   roomsNeeded: number;
   moveInDate: string;
 }): Promise<WhatsAppDeliveryResult> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'X-Requested-With': 'SakanDamareesApp',
+  const fallbackText = buildClientWelcomeText(payload);
+  const waNum = cleanPhoneForWhatsApp(payload.clientWhatsapp);
+  const fallbackResult: WhatsAppDeliveryResult = {
+    delivered: false,
+    mode: 'manual_link_fallback',
+    whatsappUrl: `https://wa.me/${waNum}?text=${encodeURIComponent(fallbackText)}`,
+    messageText: fallbackText,
+    detail: 'client_fallback',
   };
-  if (auth.currentUser) {
-    try {
-      const token = await auth.currentUser.getIdToken();
-      headers.Authorization = `Bearer ${token}`;
-    } catch {
-      // Proceed as guest if token retrieval fails
+
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'SakanDamareesApp',
+    };
+    if (auth.currentUser) {
+      try {
+        const token = await auth.currentUser.getIdToken();
+        headers.Authorization = `Bearer ${token}`;
+      } catch {
+        // Proceed as guest if token retrieval fails
+      }
     }
+    const res = await fetch('/api/whatsapp/welcome', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      return fallbackResult;
+    }
+    return (await res.json()) as WhatsAppDeliveryResult;
+  } catch {
+    return fallbackResult;
   }
-  const res = await fetch('/api/whatsapp/welcome', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    throw new Error('Failed to process WhatsApp welcome message');
-  }
-  return (await res.json()) as WhatsAppDeliveryResult;
 }
 
 export async function sendWhatsAppAdminReply(payload: {
@@ -88,14 +170,28 @@ export async function sendWhatsAppAdminReply(payload: {
   adminReply: string;
   matchedListingTitle: string;
 }): Promise<WhatsAppDeliveryResult> {
-  const headers = await getAuthHeaders();
-  const res = await fetch('/api/whatsapp/reply', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    throw new Error('Failed to process WhatsApp admin reply');
+  const fallbackText = buildAdminWelcomeReplyText(payload);
+  const waNum = cleanPhoneForWhatsApp(payload.clientWhatsapp);
+  const fallbackResult: WhatsAppDeliveryResult = {
+    delivered: false,
+    mode: 'manual_link_fallback',
+    whatsappUrl: `https://wa.me/${waNum}?text=${encodeURIComponent(fallbackText)}`,
+    messageText: fallbackText,
+    detail: 'client_fallback',
+  };
+
+  try {
+    const headers = await getAuthHeaders();
+    const res = await fetch('/api/whatsapp/reply', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      return fallbackResult;
+    }
+    return (await res.json()) as WhatsAppDeliveryResult;
+  } catch {
+    return fallbackResult;
   }
-  return (await res.json()) as WhatsAppDeliveryResult;
 }

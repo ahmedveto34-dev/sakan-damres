@@ -1,13 +1,14 @@
 import { Check, Star } from 'lucide-react';
 import {
-  PAYMENT_RECEIVER_PHONE,
   PLAN_LABELS,
   formatEgp,
+  type PlatformSettings,
   type SubRequestType,
   type SubscriptionPlan,
 } from '../types/housing';
 
 interface PricingViewProps {
+  settings: PlatformSettings;
   currentPlan: SubscriptionPlan;
   isSignedIn: boolean;
   onSelectPlan: (type: SubRequestType) => void;
@@ -15,6 +16,7 @@ interface PricingViewProps {
 }
 
 export function PricingView({
+  settings,
   currentPlan,
   isSignedIn,
   onSelectPlan,
@@ -23,13 +25,14 @@ export function PricingView({
   const plans = [
     {
       id: 'free' as const,
+      enabled: true,
       audience: 'للمالك الفردي والبدء السريع',
-      name: 'الباقة المجانية',
+      name: settings.freePlanName,
       price: 0,
       cadence: 'دائماً مجاناً',
       highlight: false,
       specs: [
-        'نشر حتى 2 إعلان نشط في وقت واحد',
+        `نشر حتى ${settings.freeMaxListings} إعلان نشط في وقت واحد`,
         'ظهور مباشر في نتائج البحث وخريطة نطاقات دماريس',
         'استقبال طلبات المعاينة والاتصال وواتساب من الطلاب',
         'تعديل وتحديث حالة الشقة (متاحة / تم التأجير) في أي وقت',
@@ -40,44 +43,69 @@ export function PricingView({
     },
     {
       id: 'pro' as const,
+      enabled: settings.proEnabled,
       audience: 'للسمسار النشط في منطقة دماريس',
-      name: 'باقة السمسار المحترف',
-      price: 250,
+      name: settings.proPlanName,
+      price: settings.proPriceEgp,
       cadence: 'شهرياً',
       highlight: true,
       specs: [
-        'نشر حتى 15 إعلاناً نشطاً للشقق والغرف والأسرة',
-        'رصيد 3 إعلانات مميزة مثبّتة في أعلى البحث شهرياً',
-        'شارة "سمسار موثّق" بجانب اسمك لزيادة ثقة الطلاب وأولياء الأمور',
+        `نشر حتى ${settings.proMaxListings} إعلاناً نشطاً للشقق والغرف والأسرة`,
+        settings.proFeaturedCredits > 0
+          ? `رصيد ${settings.proFeaturedCredits} إعلانات مميزة مثبّتة في أعلى البحث شهرياً`
+          : 'إمكانية طلب تمييز الإعلانات المنفردة في أي وقت',
+        settings.proVerifiedBadge
+          ? 'شارة "سمسار موثّق" بجانب اسمك لزيادة ثقة الطلاب وأولياء الأمور'
+          : 'ملف سمسار احترافي مع عرض جميع وحداتك',
         'أولوية في ظهور إعلاناتك عند تصفية نتائج بوابة دماريس والجامعة',
       ],
-      ctaLabel: currentPlan === 'pro' ? 'باقتك الحالية' : 'اشترك في المحترف',
+      ctaLabel: currentPlan === 'pro' ? 'باقتك الحالية' : `اشترك في ${settings.proPlanName}`,
       action: () => onSelectPlan('plan_pro'),
       disabled: currentPlan === 'pro',
     },
     {
       id: 'agency' as const,
+      enabled: settings.agencyEnabled,
       audience: 'للمكاتب العقارية وأصحاب العمارات',
-      name: 'باقة المكتب العقاري',
-      price: 550,
+      name: settings.agencyPlanName,
+      price: settings.agencyPriceEgp,
       cadence: 'شهرياً',
       highlight: false,
       specs: [
-        'نشر حتى 100 إعلان نشط بدون قيود على أنواع الوحدات',
-        'رصيد 10 إعلانات مميزة شهرياً بصدارة الصفحة الرئيسية',
-        'توثيق رسمي باسم المكتب العقاري وعرضه على جميع الوحدات',
+        `نشر حتى ${settings.agencyMaxListings} إعلان نشط بدون قيود على أنواع الوحدات`,
+        settings.agencyFeaturedCredits > 0
+          ? `رصيد ${settings.agencyFeaturedCredits} إعلانات مميزة شهرياً بصدارة الصفحة الرئيسية`
+          : 'أولوية عرض متقدمة للوحدات داخل نطاقات دماريس',
+        settings.agencyVerifiedBadge
+          ? 'توثيق رسمي باسم المكتب العقاري وعرضه على جميع الوحدات'
+          : 'إدارة كاملة لوحدات المكتب العقاري من لوحة واحدة',
         'دعم مباشر لتسريع مراجعة الإعلانات وتنسيق الحملات الموسمية',
       ],
-      ctaLabel: currentPlan === 'agency' ? 'باقتك الحالية' : 'اشترك في المكتب العقاري',
+      ctaLabel: currentPlan === 'agency' ? 'باقتك الحالية' : `اشترك في ${settings.agencyPlanName}`,
       action: () => onSelectPlan('plan_agency'),
       disabled: currentPlan === 'agency',
     },
-  ];
+  ].filter((p) => p.enabled);
 
   const comparisonRows = [
-    { metric: 'عدد الإعلانات النشطة المتاحة', free: '2 إعلان', pro: '15 إعلاناً', agency: '100 إعلان' },
-    { metric: 'إعلانات مميزة مشمولة شهرياً', free: '0 (بالطلب)', pro: '3 إعلانات', agency: '10 إعلانات' },
-    { metric: 'شارة السمسار الموثّق', free: 'غير متاحة', pro: 'مفعّلة', agency: 'مفعّلة باسم المكتب' },
+    {
+      metric: 'عدد الإعلانات النشطة المتاحة',
+      free: `${settings.freeMaxListings} إعلان`,
+      pro: `${settings.proMaxListings} إعلاناً`,
+      agency: `${settings.agencyMaxListings} إعلان`,
+    },
+    {
+      metric: 'إعلانات مميزة مشمولة شهرياً',
+      free: '0 (بالطلب)',
+      pro: `${settings.proFeaturedCredits} إعلانات`,
+      agency: `${settings.agencyFeaturedCredits} إعلانات`,
+    },
+    {
+      metric: 'شارة السمسار الموثّق',
+      free: 'غير متاحة',
+      pro: settings.proVerifiedBadge ? 'مفعّلة' : 'غير مشمولة',
+      agency: settings.agencyVerifiedBadge ? 'مفعّلة باسم المكتب' : 'غير مشمولة',
+    },
     { metric: 'أولوية الظهور للطلاب', free: 'قياسي', pro: 'مرتفعة', agency: 'قصوى (الصدارة)' },
     { metric: 'إدارة طلبات المعاينة', free: 'مشمولة', pro: 'مشمولة', agency: 'مشمولة' },
   ];
@@ -103,8 +131,12 @@ export function PricingView({
         </p>
       </div>
 
-      {/* 3 Tier Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      {/* Tier Cards */}
+      <div
+        className={`grid grid-cols-1 gap-6 items-stretch ${
+          plans.length === 3 ? 'lg:grid-cols-3' : plans.length === 2 ? 'lg:grid-cols-2' : ''
+        }`}
+      >
         {plans.map((plan) => (
           <div
             key={plan.id}
@@ -187,32 +219,36 @@ export function PricingView({
       </div>
 
       {/* Standalone Featured Boost Callout */}
-      <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="space-y-1.5 max-w-2xl">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#8A611C]">
-            <Star className="w-4 h-4 fill-[#C69B4B] text-[#9A7028]" />
-            <span>خدمة تمييز الإعلان المنفرد</span>
+      {settings.featuredBoostEnabled && (
+        <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#8A611C]">
+              <Star className="w-4 h-4 fill-[#C69B4B] text-[#9A7028]" />
+              <span>خدمة تمييز الإعلان المنفرد</span>
+            </div>
+            <h3 className="font-display text-xl font-extrabold text-[#0B1320]">
+              ثبّت أي شقة أو غرفة في أعلى نتائج البحث لمدة{' '}
+              <span className="tabular-nums">{settings.featuredDurationDays}</span> يوماً مقابل{' '}
+              <span className="tabular-nums">{formatEgp(settings.featuredBoostPriceEgp)}</span> ج.م فقط
+            </h3>
+            <p className="text-sm text-stone-700 leading-relaxed">
+              مثالية إذا كنت تملك شقة أو غرفتين وتريد تأجيرها سريعاً قبل بداية الدراسة دون الالتزام باشتراك شهري. الدفع متاح عبر كاش أو إنستاباي على الرقم{' '}
+              <span className="font-mono font-bold text-[#0B1320] tabular-nums" dir="ltr">
+                {settings.paymentReceiverPhone}
+              </span>
+              .
+            </p>
           </div>
-          <h3 className="font-display text-xl font-extrabold text-[#0B1320]">
-            ثبّت أي شقة أو غرفة في أعلى نتائج البحث لمدة 14 يوماً مقابل 75 ج.م فقط
-          </h3>
-          <p className="text-sm text-stone-700 leading-relaxed">
-            مثالية إذا كنت تملك شقة أو غرفتين وتريد تأجيرها سريعاً قبل بداية الدراسة دون الالتزام باشتراك شهري. الدفع متاح عبر كاش أو إنستاباي على الرقم{' '}
-            <span className="font-mono font-bold text-[#0B1320] tabular-nums" dir="ltr">
-              {PAYMENT_RECEIVER_PHONE}
-            </span>
-            .
-          </p>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => onSelectPlan('featured_boost')}
-          className="px-6 py-3 text-sm font-bold text-white bg-[#0B1320] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          طلب تمييز إعلان (75 ج.م)
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => onSelectPlan('featured_boost')}
+            className="px-6 py-3 text-sm font-bold text-white bg-[#0B1320] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            طلب تمييز إعلان ({formatEgp(settings.featuredBoostPriceEgp)} ج.م)
+          </button>
+        </div>
+      )}
 
       {/* Concrete Comparison Table */}
       <div className="bg-white border border-[#E5E0D5] rounded-2xl overflow-hidden">
@@ -226,9 +262,17 @@ export function PricingView({
             <thead>
               <tr className="border-b border-[#E5E0D5] bg-[#FAF9F6] text-xs font-semibold text-stone-600">
                 <th className="py-3.5 px-6">الميزة / الحد</th>
-                <th className="py-3.5 px-6">المجانية (0 ج.م)</th>
-                <th className="py-3.5 px-6 text-[#0D3B2E]">السمسار المحترف (250 ج.م)</th>
-                <th className="py-3.5 px-6">المكتب العقاري (550 ج.م)</th>
+                <th className="py-3.5 px-6">{settings.freePlanName} (0 ج.م)</th>
+                {settings.proEnabled && (
+                  <th className="py-3.5 px-6 text-[#0D3B2E] tabular-nums">
+                    {settings.proPlanName} ({formatEgp(settings.proPriceEgp)} ج.م)
+                  </th>
+                )}
+                {settings.agencyEnabled && (
+                  <th className="py-3.5 px-6 tabular-nums">
+                    {settings.agencyPlanName} ({formatEgp(settings.agencyPriceEgp)} ج.م)
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E0D5] text-sm">
@@ -236,10 +280,14 @@ export function PricingView({
                 <tr key={row.metric} className="hover:bg-[#FAF9F6]">
                   <td className="py-3.5 px-6 font-medium text-[#0B1320]">{row.metric}</td>
                   <td className="py-3.5 px-6 text-stone-600 tabular-nums">{row.free}</td>
-                  <td className="py-3.5 px-6 font-semibold text-[#0D3B2E] tabular-nums">
-                    {row.pro}
-                  </td>
-                  <td className="py-3.5 px-6 text-stone-700 tabular-nums">{row.agency}</td>
+                  {settings.proEnabled && (
+                    <td className="py-3.5 px-6 font-semibold text-[#0D3B2E] tabular-nums">
+                      {row.pro}
+                    </td>
+                  )}
+                  {settings.agencyEnabled && (
+                    <td className="py-3.5 px-6 text-stone-700 tabular-nums">{row.agency}</td>
+                  )}
                 </tr>
               ))}
             </tbody>

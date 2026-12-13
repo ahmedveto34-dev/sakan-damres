@@ -88,6 +88,7 @@ export interface SubscriptionRequest {
   amountEgp: number;
   paymentMethod: PaymentMethod;
   transferReference: string;
+  receiptImageUrl?: string;
   targetListingId: string;
   targetListingTitle: string;
   status: SubRequestStatus;
@@ -169,6 +170,83 @@ export const PLAN_LABELS: Record<SubscriptionPlan, string> = {
   pro: 'السمسار المحترف',
   agency: 'المكتب العقاري',
 };
+
+export interface PlatformSettings {
+  freePlanName: string;
+  freeMaxListings: number;
+  proPlanName: string;
+  proPriceEgp: number;
+  proMaxListings: number;
+  proFeaturedCredits: number;
+  proVerifiedBadge: boolean;
+  proEnabled: boolean;
+  agencyPlanName: string;
+  agencyPriceEgp: number;
+  agencyMaxListings: number;
+  agencyFeaturedCredits: number;
+  agencyVerifiedBadge: boolean;
+  agencyEnabled: boolean;
+  featuredBoostEnabled: boolean;
+  featuredBoostPriceEgp: number;
+  featuredDurationDays: number;
+  maxFeaturedOnHome: number;
+  paymentReceiverPhone: string;
+  vodafoneCashEnabled: boolean;
+  instapayEnabled: boolean;
+  requirePaymentProof: boolean;
+  allowBrokerPublishing: boolean;
+  defaultListingStatus: 'available' | 'paused';
+  minPriceEgp: number;
+  maxPriceEgp: number;
+  updatedAt?: Timestamp | null;
+}
+
+export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
+  freePlanName: 'الباقة المجانية',
+  freeMaxListings: 2,
+  proPlanName: 'باقة السمسار المحترف',
+  proPriceEgp: 250,
+  proMaxListings: 15,
+  proFeaturedCredits: 3,
+  proVerifiedBadge: true,
+  proEnabled: true,
+  agencyPlanName: 'باقة المكتب العقاري',
+  agencyPriceEgp: 550,
+  agencyMaxListings: 100,
+  agencyFeaturedCredits: 10,
+  agencyVerifiedBadge: true,
+  agencyEnabled: true,
+  featuredBoostEnabled: true,
+  featuredBoostPriceEgp: 75,
+  featuredDurationDays: 14,
+  maxFeaturedOnHome: 6,
+  paymentReceiverPhone: '01124423660',
+  vodafoneCashEnabled: true,
+  instapayEnabled: true,
+  requirePaymentProof: true,
+  allowBrokerPublishing: true,
+  defaultListingStatus: 'available',
+  minPriceEgp: 200,
+  maxPriceEgp: 50000,
+};
+
+export function getRequestPriceFromSettings(
+  requestType: SubRequestType,
+  settings: PlatformSettings,
+): number {
+  if (requestType === 'plan_pro') return settings.proPriceEgp;
+  if (requestType === 'plan_agency') return settings.agencyPriceEgp;
+  return settings.featuredBoostPriceEgp;
+}
+
+export function getRequestLabelFromSettings(
+  requestType: SubRequestType,
+  settings: PlatformSettings,
+): string {
+  if (requestType === 'plan_pro') return `${settings.proPlanName} (شهري)`;
+  if (requestType === 'plan_agency') return `${settings.agencyPlanName} (شهري)`;
+  return `تمييز إعلان لمدة ${settings.featuredDurationDays} يوماً`;
+}
 
 export const SUB_REQUEST_LABELS: Record<SubRequestType, string> = {
   plan_pro: 'باقة السمسار المحترف (شهري)',
@@ -373,4 +451,29 @@ export function cleanPhoneForWhatsApp(phone: string): string {
 
 export function sanitizeStr(value: string, maxLength: number): string {
   return value.trim().slice(0, maxLength);
+}
+
+export function formatRequestDateTime(
+  ts?: Timestamp | { seconds?: number; toDate?: () => Date } | null,
+): string {
+  if (!ts) return '';
+  let date: Date | null = null;
+  if (typeof (ts as Timestamp).toDate === 'function') {
+    date = (ts as Timestamp).toDate();
+  } else if (typeof ts.seconds === 'number') {
+    date = new Date(ts.seconds * 1000);
+  }
+  if (!date || Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('ar-EG', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Africa/Cairo',
+    }).format(date);
+  } catch {
+    return date.toLocaleString('ar-EG');
+  }
 }

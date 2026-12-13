@@ -1,12 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Check,
+  Clock,
   Database,
+  Edit3,
+  Eye,
+  ImageIcon,
   Mail,
   MapPin,
   MessageCircle,
+  PauseCircle,
   Phone,
+  PlayCircle,
+  Plus,
+  Search,
   Send,
+  Settings,
+  ShieldCheck,
   Star,
   Trash2,
   UserCheck,
@@ -18,27 +28,50 @@ import {
   GENDER_LABELS,
   PROPERTY_REQUEST_STATUS_LABELS,
   STATUS_LABELS,
-  SUB_REQUEST_LABELS,
   UNIT_TYPE_LABELS,
   cleanPhoneForWhatsApp,
   formatEgp,
+  formatRequestDateTime,
+  getRequestLabelFromSettings,
+  type DamareesArea,
   type HousingListing,
+  type ListingStatus,
+  type PlatformSettings,
   type PropertyRequest,
   type PropertyRequestStatus,
   type SubscriptionRequest,
+  type UnitType,
 } from '../types/housing';
-import type { WhatsAppDeliveryResult, WhatsAppStatusResult } from '../lib/whatsappService';
+import {
+  buildAdminWelcomeReplyText,
+  type WhatsAppDeliveryResult,
+  type WhatsAppStatusResult,
+} from '../lib/whatsappService';
+import { AdminSettingsPanel } from './AdminSettingsPanel';
+import { SmartImage } from './SmartImage';
 
 interface AdminDashboardProps {
   allListings: HousingListing[];
   allSubRequests: SubscriptionRequest[];
   allPropertyRequests: PropertyRequest[];
+  platformSettings: PlatformSettings;
   whatsappStatus: WhatsAppStatusResult;
   loading: boolean;
   seeding: boolean;
   onSeedSampleListings: () => Promise<void>;
+  onOpenNewListing: () => void;
+  onEditListing: (listing: HousingListing) => void;
+  onPreviewListing: (listing: HousingListing) => void;
+  onChangeListingStatus: (listingId: string, status: ListingStatus) => Promise<void>;
   onToggleFeatured: (listingId: string, nextFeatured: boolean) => Promise<void>;
+  onToggleVerified: (listingId: string, nextVerified: boolean) => Promise<void>;
   onDeleteListing: (listingId: string) => Promise<void>;
+  onBulkUpdateListings: (
+    listingIds: string[],
+    updates: { isFeatured?: boolean; status?: ListingStatus; isBrokerVerified?: boolean },
+  ) => Promise<void>;
+  onBulkDeleteListings: (listingIds: string[]) => Promise<void>;
+  onSavePlatformSettings: (next: Omit<PlatformSettings, 'updatedAt'>) => Promise<void>;
   onProcessRequest: (
     req: SubscriptionRequest,
     decision: 'approved' | 'rejected',
@@ -56,18 +89,28 @@ interface AdminDashboardProps {
   onDeletePropertyRequest: (requestId: string) => Promise<void>;
 }
 
-type AdminTab = 'property_requests' | 'sub_requests' | 'listings';
+type AdminTab = 'property_requests' | 'sub_requests' | 'listings' | 'settings';
+type ListingFilterMode = 'all' | 'available' | 'paused' | 'rented' | 'featured';
 
 export function AdminDashboard({
   allListings,
   allSubRequests,
   allPropertyRequests,
+  platformSettings,
   whatsappStatus,
   loading,
   seeding,
   onSeedSampleListings,
+  onOpenNewListing,
+  onEditListing,
+  onPreviewListing,
+  onChangeListingStatus,
   onToggleFeatured,
+  onToggleVerified,
   onDeleteListing,
+  onBulkUpdateListings,
+  onBulkDeleteListings,
+  onSavePlatformSettings,
   onProcessRequest,
   onReplyPropertyRequest,
   onDeletePropertyRequest,
@@ -81,6 +124,17 @@ export function AdminDashboard({
   const [statusDrafts, setStatusDrafts] = useState<Record<string, PropertyRequestStatus>>({});
   const [matchedListingDrafts, setMatchedListingDrafts] = useState<Record<string, string>>({});
   const [waDeliveries, setWaDeliveries] = useState<Record<string, WhatsAppDeliveryResult>>({});
+  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
+
+  // Full Listings Control state
+  const [listingSearch, setListingSearch] = useState('');
+  const [listingFilter, setListingFilter] = useState<ListingFilterMode>('all');
+  const [listingAreaFilter, setListingAreaFilter] = useState<DamareesArea | 'all'>('all');
+  const [listingTypeFilter, setListingTypeFilter] = useState<UnitType | 'all'>('all');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const confirmedRevenue = allSubRequests
     .filter((r) => r.status === 'approved')
@@ -90,6 +144,88 @@ export function AdminDashboard({
     (r) => r.status === 'pending' || r.status === 'searching',
   ).length;
   const featuredCount = allListings.filter((l) => l.isFeatured).length;
+  const pausedListingsCount = allListings.filter((l) => l.status === 'paused').length;
+
+  const filteredListings = useMemo(() => {
+    const q = listingSearch.trim().toLowerCase();
+    return allListings
+      .filter((item) => {
+        if (listingFilter === 'available' && item.status !== 'available') return false;
+        if (listingFilter === 'paused' && item.status !== 'paused') return false;
+        if (listingFilter === 'rented' && item.status !== 'rented') return false;
+        if (listingFilter === 'featured' && !item.isFeatured) return false;
+        if (listingAreaFilter !== 'all' && item.area !== listingAreaFilter) return false;
+        if (listingTypeFilter !== 'all' && item.unitType !== listingTypeFilter) return false;
+        if (q) {
+          const hay =
+            `${item.title} ${item.brokerName} ${item.brokerOffice} ${item.contactPhone} ${item.addressHint} ${AREA_LABELS[item.area]}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+        return (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0);
+      });
+  }, [allListings, listingSearch, listingFilter, listingAreaFilter, listingTypeFilter]);
+
+  const allFilteredSelected =
+    filteredListings.length > 0 && filteredListings.every((l) => selectedIds.has(l.id));
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        filteredListings.forEach((l) => next.delete(l.id));
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        filteredListings.forEach((l) => next.add(l.id));
+        return next;
+      });
+    }
+  };
+
+  const runBulkUpdate = async (updates: {
+    isFeatured?: boolean;
+    status?: ListingStatus;
+    isBrokerVerified?: boolean;
+  }) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await onBulkUpdateListings(ids, updates);
+      setSelectedIds(new Set());
+      setConfirmBulkDelete(false);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkDelete = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await onBulkDeleteListings(ids);
+      setSelectedIds(new Set());
+      setConfirmBulkDelete(false);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const handleDecision = async (req: SubscriptionRequest, decision: 'approved' | 'rejected') => {
     setProcessingId(req.id);
@@ -128,22 +264,32 @@ export function AdminDashboard({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E0D5]">
         <div>
           <div className="text-xs font-semibold text-[#8A611C] mb-1">
-            لوحة صاحب المنصة · إدارة الطلبات والإيرادات
+            لوحة صاحب المنصة · إدارة الطلبات والإعلانات وإعدادات الباقات
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1320]">
             إدارة منصة سكن دماريس
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void onSeedSampleListings()}
-          disabled={seeding}
-          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B1320] bg-white border border-[#DDD7C9] hover:bg-[#FAF5EA] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-        >
-          <Database className="w-4 h-4 text-[#0D3B2E]" />
-          {seeding ? 'جارٍ النشر...' : 'نشر 6 وحدات نموذجية لدماريس'}
-        </button>
+        <div className="flex items-center flex-wrap gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenNewListing}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            إضافة إعلان جديد
+          </button>
+          <button
+            type="button"
+            onClick={() => void onSeedSampleListings()}
+            disabled={seeding}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B1320] bg-white border border-[#DDD7C9] hover:bg-[#FAF5EA] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Database className="w-4 h-4 text-[#0D3B2E]" />
+            {seeding ? 'جارٍ النشر...' : 'نشر 6 وحدات نموذجية'}
+          </button>
+        </div>
       </div>
 
       {/* Platform KPIs Strip */}
@@ -171,7 +317,9 @@ export function AdminDashboard({
           <div className="text-xs text-stone-500 mb-1">الوحدات / المميزة</div>
           <div className="font-display text-2xl font-extrabold text-[#0B1320]">
             {allListings.length}{' '}
-            <span className="text-xs font-medium text-stone-500">({featuredCount} مميز)</span>
+            <span className="text-xs font-medium text-stone-500">
+              ({featuredCount} مميز{pausedListingsCount > 0 ? ` · ${pausedListingsCount} موقوف` : ''})
+            </span>
           </div>
         </div>
       </div>
@@ -187,7 +335,7 @@ export function AdminDashboard({
               : 'text-stone-700 hover:text-[#0B1320]'
           }`}
         >
-          طلبات العقار بالمواصفات ({allPropertyRequests.length})
+          طلبات العقار ({allPropertyRequests.length})
         </button>
         <button
           type="button"
@@ -198,7 +346,7 @@ export function AdminDashboard({
               : 'text-stone-700 hover:text-[#0B1320]'
           }`}
         >
-          طلبات الاشتراكات والتمييز ({allSubRequests.length})
+          الاشتراكات والتمييز ({allSubRequests.length})
         </button>
         <button
           type="button"
@@ -209,7 +357,19 @@ export function AdminDashboard({
               : 'text-stone-700 hover:text-[#0B1320]'
           }`}
         >
-          جميع الوحدات السكنية ({allListings.length})
+          إدارة الإعلانات ({allListings.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('settings')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            tab === 'settings'
+              ? 'bg-[#0B1320] text-[#E5C787] font-semibold'
+              : 'text-stone-700 hover:text-[#0B1320]'
+          }`}
+        >
+          <Settings className="w-3.5 h-3.5" />
+          إعدادات الباقات والمنصة
         </button>
       </div>
 
@@ -217,6 +377,11 @@ export function AdminDashboard({
         <div className="bg-white border border-[#E5E0D5] rounded-xl p-10 text-center text-sm text-stone-500">
           جارٍ تحميل بيانات الإدارة...
         </div>
+      ) : tab === 'settings' ? (
+        <AdminSettingsPanel
+          settings={platformSettings}
+          onSaveSettings={onSavePlatformSettings}
+        />
       ) : tab === 'property_requests' ? (
         <div className="space-y-5">
           <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-5 py-3.5 text-xs text-[#0B1320] leading-relaxed">
@@ -235,9 +400,17 @@ export function AdminDashboard({
               const currentReply = replyDrafts[req.id] ?? req.adminReply;
               const currentStatus = statusDrafts[req.id] ?? req.status;
               const currentMatchedId = matchedListingDrafts[req.id] ?? req.matchedListingId;
+              const matchedItem = allListings.find((l) => l.id === currentMatchedId);
               const waNum = cleanPhoneForWhatsApp(req.clientWhatsapp || req.clientPhone);
               const waMsg = encodeURIComponent(
-                `السلام عليكم أ. ${req.clientName}، معك إدارة منصة سكن دماريس بخصوص طلبك (${UNIT_TYPE_LABELS[req.unitType]} في ${AREA_LABELS[req.preferredArea]}):\n${currentReply || 'تم توفير سكن مطابق لمواصفاتك المطلوبة، يرجى التواصل لتحديد موعد المعاينة.'}`,
+                buildAdminWelcomeReplyText({
+                  clientName: req.clientName,
+                  unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
+                  areaLabel: AREA_LABELS[req.preferredArea],
+                  statusLabel: PROPERTY_REQUEST_STATUS_LABELS[currentStatus],
+                  adminReply: currentReply,
+                  matchedListingTitle: matchedItem ? matchedItem.title : req.matchedListingTitle,
+                }),
               );
 
               return (
@@ -247,18 +420,29 @@ export function AdminDashboard({
                 >
                   {/* Request Top Header */}
                   <div className="px-6 py-4 bg-[#FAF9F6] border-b border-[#E5E0D5] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center flex-wrap gap-2 text-sm">
-                      <span className="font-display font-extrabold text-[#0B1320]">
-                        {req.clientName}
-                      </span>
-                      <span aria-hidden="true" className="text-stone-300">·</span>
-                      <span className="font-semibold text-[#0D3B2E]">
-                        {UNIT_TYPE_LABELS[req.unitType]} — {GENDER_LABELS[req.tenantGender]}
-                      </span>
-                      <span aria-hidden="true" className="text-stone-300">·</span>
-                      <span className="text-stone-600 tabular-nums">
-                        ميزانية حتى {formatEgp(req.maxBudgetEgp)} ج.م
-                      </span>
+                    <div className="space-y-1">
+                      <div className="flex items-center flex-wrap gap-2 text-sm">
+                        <span className="font-display font-extrabold text-[#0B1320]">
+                          {req.clientName}
+                        </span>
+                        <span aria-hidden="true" className="text-stone-300">·</span>
+                        <span className="font-semibold text-[#0D3B2E]">
+                          {UNIT_TYPE_LABELS[req.unitType]} — {GENDER_LABELS[req.tenantGender]}
+                        </span>
+                        <span aria-hidden="true" className="text-stone-300">·</span>
+                        <span className="text-stone-600 tabular-nums">
+                          ميزانية حتى {formatEgp(req.maxBudgetEgp)} ج.م
+                        </span>
+                      </div>
+                      {formatRequestDateTime(req.createdAt) && (
+                        <div className="flex items-center gap-1.5 text-xs text-stone-500 tabular-nums">
+                          <Clock className="w-3.5 h-3.5 text-[#B3873B] shrink-0" />
+                          <span>تاريخ ووقت الطلب:</span>
+                          <span className="font-semibold text-[#0B1320]">
+                            {formatRequestDateTime(req.createdAt)}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">
@@ -446,8 +630,8 @@ export function AdminDashboard({
                           {processingId === req.id
                             ? 'جارٍ الحفظ والإرسال...'
                             : whatsappStatus.verified
-                              ? 'حفظ وإرسال تلقائي عبر واتساب'
-                              : 'حفظ وتجهيز رد واتساب'}
+                              ? 'حفظ وإرسال رسالة ترحيب عبر واتساب'
+                              : 'حفظ وتجهيز رسالة ترحيب واتساب'}
                         </button>
 
                         <a
@@ -457,7 +641,7 @@ export function AdminDashboard({
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors"
                         >
                           <MessageCircle className="w-3.5 h-3.5 text-[#0D3B2E]" />
-                          فتح وإرسال عبر واتساب
+                          إرسال الترحيب عبر واتساب
                         </a>
 
                         <a
@@ -470,16 +654,34 @@ export function AdminDashboard({
                       </div>
 
                       {waDeliveries[req.id] && (
-                        <div className="p-3 rounded-lg bg-[#ECF3F0] border border-[#0D3B2E]/20 text-xs text-[#082920] space-y-1">
+                        <div className="p-3.5 rounded-xl bg-[#ECF3F0] border border-[#0D3B2E]/20 text-xs text-[#082920] space-y-2.5">
                           <div className="font-bold">
                             {waDeliveries[req.id].delivered
-                              ? 'تم إرسال الرد تلقائياً إلى واتساب العميل بنجاح.'
-                              : 'تم حفظ الرد وتجهيز رسالة واتساب — اضغط "فتح وإرسال عبر واتساب" لإرسالها فوراً.'}
+                              ? 'تم إرسال رسالة الترحيب والرد تلقائياً إلى واتساب العميل بنجاح.'
+                              : 'تم الحفظ وتجهيز رسالة الترحيب الاحترافية للعميل:'}
                           </div>
-                          {!waDeliveries[req.id].delivered && waDeliveries[req.id].hint && (
-                            <p className="text-[11px] text-[#8A611C] leading-relaxed">
-                              السبب التقني: {waDeliveries[req.id].hint}
-                            </p>
+                          {waDeliveries[req.id].messageText && (
+                            <div className="bg-white border border-[#E5E0D5] rounded-lg p-3 text-[11px] text-stone-700 leading-relaxed whitespace-pre-line">
+                              {waDeliveries[req.id].messageText}
+                            </div>
+                          )}
+                          {!waDeliveries[req.id].delivered && (
+                            <div className="space-y-1.5">
+                              <a
+                                href={waDeliveries[req.id].whatsappUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                إرسال رسالة الترحيب للعميل عبر واتساب الآن
+                              </a>
+                              {waDeliveries[req.id].hint && (
+                                <p className="text-[11px] text-[#8A611C] leading-relaxed">
+                                  ملاحظة الربط التلقائي: {waDeliveries[req.id].hint}
+                                </p>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
@@ -498,153 +700,567 @@ export function AdminDashboard({
             </div>
           ) : (
             <div className="divide-y divide-[#E5E0D5]">
-              {allSubRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center flex-wrap gap-2 text-xs text-stone-500">
-                      <span className="font-bold text-[#0B1320]">{req.brokerName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums" dir="ltr">
-                        {req.contactPhone}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {req.paymentMethod === 'vodafone_cash' ? 'كاش (محفظة إلكترونية)' : 'إنستاباي'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono text-[#0B1320]">
-                        مرجع: {req.transferReference}
-                      </span>
-                    </div>
-
-                    <div className="text-sm font-bold text-[#0D3B2E]">
-                      {SUB_REQUEST_LABELS[req.requestType]} —{' '}
-                      <span className="tabular-nums">{formatEgp(req.amountEgp)} ج.م</span>
-                    </div>
-
-                    {req.targetListingTitle && (
-                      <div className="text-xs text-stone-600">
-                        الإعلان المستهدف: {req.targetListingTitle}
+              {allSubRequests.map((req) => {
+                const hasSafeReceipt =
+                  typeof req.receiptImageUrl === 'string' &&
+                  /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(req.receiptImageUrl);
+                return (
+                  <div
+                    key={req.id}
+                    className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center flex-wrap gap-2 text-xs text-stone-500">
+                        <span className="font-bold text-[#0B1320]">{req.brokerName}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums" dir="ltr">
+                          {req.contactPhone}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {req.paymentMethod === 'vodafone_cash' ? 'كاش (محفظة إلكترونية)' : 'إنستاباي'}
+                        </span>
+                        {req.transferReference && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono text-[#0B1320]">
+                              الرقم / المرجع: {req.transferReference}
+                            </span>
+                          </>
+                        )}
                       </div>
+
+                      <div className="text-sm font-bold text-[#0D3B2E]">
+                        {getRequestLabelFromSettings(req.requestType, platformSettings)} —{' '}
+                        <span className="tabular-nums">{formatEgp(req.amountEgp)} ج.م</span>
+                      </div>
+
+                      {formatRequestDateTime(req.createdAt) && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
+                          <Clock className="w-3 h-3 text-[#B3873B]" />
+                          <span>{formatRequestDateTime(req.createdAt)}</span>
+                        </div>
+                      )}
+
+                      {req.targetListingTitle && (
+                        <div className="text-xs text-stone-600">
+                          الإعلان المستهدف: {req.targetListingTitle}
+                        </div>
+                      )}
+
+                      {hasSafeReceipt && req.receiptImageUrl && (
+                        <div className="pt-1 flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewReceiptUrl(req.receiptImageUrl || null)}
+                            className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors cursor-pointer"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5 text-[#8A611C]" />
+                            عرض صورة إيصال الدفع
+                          </button>
+                          <img
+                            src={req.receiptImageUrl}
+                            alt="صورة إيصال التحويل"
+                            onClick={() => setPreviewReceiptUrl(req.receiptImageUrl || null)}
+                            className="w-10 h-10 rounded-md object-cover border border-[#DDD7C9] cursor-pointer hover:opacity-85"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {req.status === 'pending' ? (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                        <input
+                          type="text"
+                          value={notes[req.id] || ''}
+                          onChange={(e) =>
+                            setNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
+                          }
+                          maxLength={200}
+                          placeholder="ملاحظة اختيارية للسمسار"
+                          className="px-3 py-1.5 text-xs border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                        />
+                        <button
+                          type="button"
+                          disabled={processingId === req.id}
+                          onClick={() => void handleDecision(req, 'approved')}
+                          className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          اعتماد وتفعيل
+                        </button>
+                        <button
+                          type="button"
+                          disabled={processingId === req.id}
+                          onClick={() => void handleDecision(req, 'rejected')}
+                          className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          رفض
+                        </button>
+                      </div>
+                    ) : (
+                      <span
+                        className={`text-xs font-bold whitespace-nowrap ${
+                          req.status === 'approved' ? 'text-[#0D3B2E]' : 'text-red-700'
+                        }`}
+                      >
+                        {req.status === 'approved' ? 'معتمد ومفعّل' : 'مرفوض'}
+                      </span>
                     )}
                   </div>
-
-                  {req.status === 'pending' ? (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                      <input
-                        type="text"
-                        value={notes[req.id] || ''}
-                        onChange={(e) =>
-                          setNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
-                        }
-                        maxLength={200}
-                        placeholder="ملاحظة اختيارية للسمسار"
-                        className="px-3 py-1.5 text-xs border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
-                      />
-                      <button
-                        type="button"
-                        disabled={processingId === req.id}
-                        onClick={() => void handleDecision(req, 'approved')}
-                        className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        اعتماد وتفعيل
-                      </button>
-                      <button
-                        type="button"
-                        disabled={processingId === req.id}
-                        onClick={() => void handleDecision(req, 'rejected')}
-                        className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        رفض
-                      </button>
-                    </div>
-                  ) : (
-                    <span
-                      className={`text-xs font-bold whitespace-nowrap ${
-                        req.status === 'approved' ? 'text-[#0D3B2E]' : 'text-red-700'
-                      }`}
-                    >
-                      {req.status === 'approved' ? 'معتمد ومفعّل' : 'مرفوض'}
-                    </span>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       ) : (
-        <div className="bg-white border border-[#E5E0D5] rounded-xl overflow-x-auto">
-          {allListings.length === 0 ? (
-            <div className="p-12 text-center text-sm text-stone-500">
-              قاعدة البيانات لا تحتوي على إعلانات منشورة بعد. يمكنك الضغط على "نشر 6 وحدات نموذجية لدماريس" أعلاه لبدء التشغيل الفوري.
+        /* Full Listings Control Suite */
+        <div className="space-y-4">
+          {/* Toolbar: Search, Filters & Quick Create */}
+          <div className="bg-white border border-[#E5E0D5] rounded-xl p-4 space-y-3.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-stone-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={listingSearch}
+                  onChange={(e) => setListingSearch(e.target.value)}
+                  placeholder="ابحث بالعنوان، اسم السمسار، المكتب، رقم الهاتف، أو النطاق..."
+                  className="w-full pr-10 pl-3.5 py-2 text-sm bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+
+              <div className="flex items-center flex-wrap gap-2">
+                <select
+                  aria-label="تصفية حسب النطاق"
+                  value={listingAreaFilter}
+                  onChange={(e) => setListingAreaFilter(e.target.value as DamareesArea | 'all')}
+                  className="px-3 py-2 text-xs font-medium bg-white border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                >
+                  <option value="all">كل نطاقات دماريس</option>
+                  {(Object.keys(AREA_LABELS) as DamareesArea[]).map((key) => (
+                    <option key={key} value={key}>
+                      {AREA_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="تصفية حسب النوع"
+                  value={listingTypeFilter}
+                  onChange={(e) => setListingTypeFilter(e.target.value as UnitType | 'all')}
+                  className="px-3 py-2 text-xs font-medium bg-white border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                >
+                  <option value="all">كل أنواع الوحدات</option>
+                  {(Object.keys(UNIT_TYPE_LABELS) as UnitType[]).map((key) => (
+                    <option key={key} value={key}>
+                      {UNIT_TYPE_LABELS[key]}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          ) : (
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="border-b border-[#E5E0D5] bg-[#FAF9F6] text-xs font-semibold text-stone-600">
-                  <th className="py-3.5 px-5">الوحدة</th>
-                  <th className="py-3.5 px-4">النطاق</th>
-                  <th className="py-3.5 px-4">الإيجار</th>
-                  <th className="py-3.5 px-4">الحالة</th>
-                  <th className="py-3.5 px-4">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E0D5] text-sm">
-                {allListings.map((item) => (
-                  <tr key={item.id} className="hover:bg-[#FAF9F6]">
-                    <td className="py-3.5 px-5">
-                      <div className="font-semibold text-[#0B1320]">{item.title}</div>
-                      <div className="text-xs text-stone-500">
-                        {UNIT_TYPE_LABELS[item.unitType]} · {item.brokerName}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-stone-600 whitespace-nowrap">
-                      {AREA_LABELS[item.area]}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-[#0B1320] tabular-nums whitespace-nowrap">
-                      {formatEgp(item.priceEgp)} ج.م
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-stone-700 whitespace-nowrap">
-                      {STATUS_LABELS[item.status]}
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void onToggleFeatured(item.id, !item.isFeatured)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                            item.isFeatured
-                              ? 'bg-[#FAF5EA] text-[#8A611C] border-[#DFC793]'
-                              : 'bg-white text-stone-600 border-[#DDD7C9] hover:bg-[#FAF9F6]'
-                          }`}
-                        >
-                          <Star
-                            className={`w-3.5 h-3.5 ${
-                              item.isFeatured ? 'fill-[#C69B4B] text-[#9A7028]' : ''
-                            }`}
-                          />
-                          {item.isFeatured ? 'مميز' : 'تمييز'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteListing(item.id)}
-                          aria-label="حذف"
-                          className="p-1.5 text-stone-400 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-lg w-fit overflow-x-auto max-w-full">
+                {(
+                  [
+                    { id: 'all', label: `الكل (${allListings.length})` },
+                    {
+                      id: 'available',
+                      label: `متاح (${allListings.filter((l) => l.status === 'available').length})`,
+                    },
+                    {
+                      id: 'paused',
+                      label: `موقوف / مراجعة (${pausedListingsCount})`,
+                    },
+                    {
+                      id: 'rented',
+                      label: `تم التأجير (${allListings.filter((l) => l.status === 'rented').length})`,
+                    },
+                    { id: 'featured', label: `المميزة (${featuredCount})` },
+                  ] as Array<{ id: ListingFilterMode; label: string }>
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setListingFilter(item.id)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      listingFilter === item.id
+                        ? 'bg-white text-[#0B1320] font-semibold shadow-xs'
+                        : 'text-stone-600 hover:text-[#0B1320]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
                 ))}
-              </tbody>
-            </table>
+              </div>
+
+              <div className="text-xs text-stone-500 tabular-nums">
+                عرض {filteredListings.length} من أصل {allListings.length} إعلان
+              </div>
+            </div>
+          </div>
+
+          {/* Bulk Actions Bar when rows selected */}
+          {selectedIds.size > 0 && (
+            <div className="bg-[#0B1320] text-white rounded-xl px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="text-xs sm:text-sm font-semibold text-[#E5C787] tabular-nums">
+                تم تحديد {selectedIds.size} إعلان للتحكم الجماعي
+              </div>
+
+              <div className="flex items-center flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkUpdate({ isFeatured: true })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#D9B56D] hover:bg-[#E5C787] text-[#0B1320] rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <Star className="w-3.5 h-3.5" />
+                  تمييز المحدد
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkUpdate({ isFeatured: false })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white/10 hover:bg-white/15 text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  إلغاء التمييز
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkUpdate({ status: 'available' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#0D3B2E] hover:bg-[#134F3E] text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <PlayCircle className="w-3.5 h-3.5" />
+                  تفعيل وإتاحة
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkUpdate({ status: 'paused' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white/10 hover:bg-white/15 text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <PauseCircle className="w-3.5 h-3.5" />
+                  إيقاف مؤقت
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkUpdate({ isBrokerVerified: true })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white/10 hover:bg-white/15 text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  توثيق
+                </button>
+
+                {confirmBulkDelete ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void runBulkDelete()}
+                      className="px-3 py-1.5 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded-lg whitespace-nowrap cursor-pointer"
+                    >
+                      تأكيد الحذف النهائي
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBulkDelete(false)}
+                      className="px-2.5 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      تراجع
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => setConfirmBulkDelete(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-red-600/20 hover:bg-red-600/35 text-red-200 border border-red-400/30 rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    حذف المحدد
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedIds(new Set());
+                    setConfirmBulkDelete(false);
+                  }}
+                  className="px-2 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                >
+                  إلغاء التحديد
+                </button>
+              </div>
+            </div>
           )}
+
+          {/* High-Density Listings Table */}
+          <div className="bg-white border border-[#E5E0D5] rounded-xl overflow-x-auto">
+            {allListings.length === 0 ? (
+              <div className="p-12 text-center space-y-4">
+                <p className="text-sm text-stone-500">
+                  قاعدة البيانات لا تحتوي على إعلانات منشورة بعد. يمكنك إضافة إعلان جديد أو نشر 6 وحدات نموذجية لدماريس.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenNewListing}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  إضافة أول إعلان
+                </button>
+              </div>
+            ) : filteredListings.length === 0 ? (
+              <div className="p-12 text-center text-sm text-stone-500">
+                لا توجد إعلانات مطابقة لخيارات البحث أو التصفية الحالية.
+              </div>
+            ) : (
+              <table className="w-full text-right border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E5E0D5] bg-[#FAF9F6] text-xs font-semibold text-stone-600">
+                    <th className="py-3.5 px-4 w-10">
+                      <input
+                        type="checkbox"
+                        aria-label="تحديد كل الإعلانات الظاهرة"
+                        checked={allFilteredSelected}
+                        onChange={toggleSelectAllFiltered}
+                        className="w-4 h-4 accent-[#0D3B2E] rounded cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-3.5 px-4">الوحدة السكنية</th>
+                    <th className="py-3.5 px-4">المعلن / التواصل</th>
+                    <th className="py-3.5 px-4">الإيجار</th>
+                    <th className="py-3.5 px-4">الحالة</th>
+                    <th className="py-3.5 px-4">التحكم الكامل</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E0D5] text-sm">
+                  {filteredListings.map((item) => {
+                    const checked = selectedIds.has(item.id);
+                    return (
+                      <tr
+                        key={item.id}
+                        className={`transition-colors ${
+                          checked ? 'bg-[#FAF5EA]/55' : 'hover:bg-[#FAF9F6]'
+                        }`}
+                      >
+                        <td className="py-3.5 px-4 align-middle">
+                          <input
+                            type="checkbox"
+                            aria-label={`تحديد ${item.title}`}
+                            checked={checked}
+                            onChange={() => toggleSelectOne(item.id)}
+                            className="w-4 h-4 accent-[#0D3B2E] rounded cursor-pointer"
+                          />
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-3 min-w-[240px]">
+                            <div className="w-16 h-12 rounded-lg overflow-hidden bg-[#EFECE4] shrink-0">
+                              <SmartImage
+                                src={item.imageUrl}
+                                alt={item.title}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-[#0B1320] truncate max-w-[260px]">
+                                {item.title}
+                              </div>
+                              <div className="text-xs text-stone-500 mt-0.5 flex items-center flex-wrap gap-1.5">
+                                <span>{UNIT_TYPE_LABELS[item.unitType]}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{GENDER_LABELS[item.tenantGender]}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{AREA_LABELS[item.area]}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="text-xs font-semibold text-[#0B1320]">
+                            {item.brokerName}
+                            {item.brokerOffice ? ` · ${item.brokerOffice}` : ''}
+                          </div>
+                          <div className="text-xs font-mono text-stone-500 tabular-nums mt-0.5" dir="ltr">
+                            {item.contactPhone}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-bold text-[#0B1320] tabular-nums">
+                            {formatEgp(item.priceEgp)} ج.م
+                          </div>
+                          {formatRequestDateTime(item.createdAt) && (
+                            <div className="text-[11px] text-stone-400 tabular-nums mt-0.5">
+                              {formatRequestDateTime(item.createdAt)}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <select
+                            aria-label={`حالة الإعلان ${item.title}`}
+                            value={item.status}
+                            onChange={(e) =>
+                              void onChangeListingStatus(item.id, e.target.value as ListingStatus)
+                            }
+                            className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border focus:outline-none focus:ring-2 focus:ring-[#0D3B2E] cursor-pointer ${
+                              item.status === 'available'
+                                ? 'bg-[#ECF3F0] border-[#0D3B2E]/25 text-[#0D3B2E]'
+                                : item.status === 'paused'
+                                  ? 'bg-[#FAF5EA] border-[#DFC793] text-[#8A611C]'
+                                  : 'bg-stone-100 border-stone-200 text-stone-600'
+                            }`}
+                          >
+                            <option value="available">{STATUS_LABELS.available}</option>
+                            <option value="paused">{STATUS_LABELS.paused}</option>
+                            <option value="rented">{STATUS_LABELS.rented}</option>
+                          </select>
+                        </td>
+
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void onToggleFeatured(item.id, !item.isFeatured)}
+                              title={item.isFeatured ? 'إلغاء التمييز' : 'تمييز الإعلان في الصدارة'}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                                item.isFeatured
+                                  ? 'bg-[#FAF5EA] text-[#8A611C] border-[#DFC793]'
+                                  : 'bg-white text-stone-600 border-[#DDD7C9] hover:bg-[#FAF9F6]'
+                              }`}
+                            >
+                              <Star
+                                className={`w-3.5 h-3.5 ${
+                                  item.isFeatured ? 'fill-[#C69B4B] text-[#9A7028]' : ''
+                                }`}
+                              />
+                              {item.isFeatured ? 'مميز' : 'تمييز'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void onToggleVerified(item.id, !item.isBrokerVerified)
+                              }
+                              title={
+                                item.isBrokerVerified
+                                  ? 'إلغاء شارة التوثيق'
+                                  : 'منح شارة التوثيق لهذا الإعلان'
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                                item.isBrokerVerified
+                                  ? 'bg-[#ECF3F0] text-[#0D3B2E] border-[#0D3B2E]/25'
+                                  : 'bg-white text-stone-500 border-[#DDD7C9] hover:bg-[#FAF9F6]'
+                              }`}
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              {item.isBrokerVerified ? 'موثّق' : 'توثيق'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onPreviewListing(item)}
+                              aria-label="معاينة الإعلان"
+                              title="معاينة الإعلان"
+                              className="p-1.5 text-stone-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg cursor-pointer"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onEditListing(item)}
+                              aria-label="تعديل الإعلان بالكامل"
+                              title="تعديل الإعلان بالكامل"
+                              className="p-1.5 text-stone-500 hover:text-[#0D3B2E] hover:bg-[#ECF3F0] rounded-lg cursor-pointer"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+
+                            {confirmDeleteId === item.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmDeleteId(null);
+                                    void onDeleteListing(item.id);
+                                  }}
+                                  className="px-2 py-1 text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer"
+                                >
+                                  تأكيد
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-1.5 py-1 text-[11px] text-stone-500 hover:text-[#0B1320] cursor-pointer"
+                                >
+                                  إلغاء
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(item.id)}
+                                aria-label="حذف الإعلان"
+                                title="حذف الإعلان"
+                                className="p-1.5 text-stone-400 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {previewReceiptUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs p-4 flex items-center justify-center"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewReceiptUrl(null)}
+        >
+          <div
+            className="max-w-2xl w-full bg-white rounded-2xl border border-[#E5E0D5] overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-[#E5E0D5] flex items-center justify-between">
+              <span className="font-display text-sm font-bold text-[#0B1320]">
+                معاينة صورة إيصال الدفع
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewReceiptUrl(null)}
+                aria-label="إغلاق"
+                className="p-1.5 text-stone-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-[#FAF9F6] flex items-center justify-center max-h-[80vh] overflow-auto">
+              <img
+                src={previewReceiptUrl}
+                alt="إيصال التحويل"
+                className="max-w-full max-h-[72vh] rounded-lg object-contain border border-[#E5E0D5]"
+              />
+            </div>
+          </div>
         </div>
       )}
     </section>

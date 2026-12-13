@@ -42,6 +42,36 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function hasPlatformConfig() {
+      return exists(/databases/$(database)/documents/platformSettings/config);
+    }
+
+    function platformConfig() {
+      return get(/databases/$(database)/documents/platformSettings/config).data;
+    }
+
+    function expectedFreeMaxListings() {
+      return hasPlatformConfig() ? platformConfig().freeMaxListings : 2;
+    }
+
+    function expectedRequestPrice(reqType) {
+      return hasPlatformConfig()
+        ? (
+            reqType == 'plan_pro'
+              ? platformConfig().proPriceEgp
+              : reqType == 'plan_agency'
+                ? platformConfig().agencyPriceEgp
+                : platformConfig().featuredBoostPriceEgp
+          )
+        : (
+            reqType == 'plan_pro' ? 250 : reqType == 'plan_agency' ? 550 : 75
+          );
+    }
+
+    function isPaymentProofRequired() {
+      return hasPlatformConfig() ? platformConfig().requirePaymentProof : true;
+    }
+
     // =========================================================
     // Validation Blueprints (Anti-Update-Gap)
     // =========================================================
@@ -111,7 +141,7 @@ service cloud.firestore {
       data.area in ['gate', 'corniche', 'taqseem', 'university_st', 'akhssas'] &&
       data.addressHint is string && data.addressHint.size() >= 3 && data.addressHint.size() <= 120 &&
       data.distanceMinutes is int && data.distanceMinutes >= 1 && data.distanceMinutes <= 60 &&
-      data.priceEgp is int && data.priceEgp >= 200 && data.priceEgp <= 50000 &&
+      data.priceEgp is int && data.priceEgp >= 100 && data.priceEgp <= 100000 &&
       data.roomsCount is int && data.roomsCount >= 1 && data.roomsCount <= 10 &&
       data.bedsCount is int && data.bedsCount >= 1 && data.bedsCount <= 16 &&
       data.floorNumber is int && data.floorNumber >= 0 && data.floorNumber <= 20 &&
@@ -160,7 +190,7 @@ service cloud.firestore {
         'adminNote', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
         'userId', 'brokerName', 'contactPhone', 'requestType',
-        'amountEgp', 'paymentMethod', 'transferReference',
+        'amountEgp', 'paymentMethod', 'transferReference', 'receiptImageUrl',
         'targetListingId', 'targetListingTitle', 'status',
         'adminNote', 'createdAt', 'updatedAt'
       ]) &&
@@ -169,18 +199,78 @@ service cloud.firestore {
       data.contactPhone is string && data.contactPhone.size() >= 8 && data.contactPhone.size() <= 20 &&
       data.contactPhone.matches('^[0-9+\\s\\-]{8,20}$') &&
       data.requestType in ['plan_pro', 'plan_agency', 'featured_boost'] &&
+      data.amountEgp is int && data.amountEgp >= 0 && data.amountEgp <= 100000 &&
       (
-        (data.requestType == 'plan_pro' && data.amountEgp == 250 && data.targetListingId == '') ||
-        (data.requestType == 'plan_agency' && data.amountEgp == 550 && data.targetListingId == '') ||
-        (data.requestType == 'featured_boost' && data.amountEgp == 75 && isValidId(data.targetListingId))
+        (data.requestType in ['plan_pro', 'plan_agency'] && data.targetListingId == '') ||
+        (data.requestType == 'featured_boost' && isValidId(data.targetListingId))
       ) &&
       data.paymentMethod in ['vodafone_cash', 'instapay'] &&
-      data.transferReference is string && data.transferReference.size() >= 4 && data.transferReference.size() <= 60 &&
+      data.transferReference is string && data.transferReference.size() <= 60 &&
+      (
+        !('receiptImageUrl' in data) ||
+        (
+          data.receiptImageUrl is string &&
+          data.receiptImageUrl.size() <= 260000 &&
+          (
+            data.receiptImageUrl == '' ||
+            data.receiptImageUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+          )
+        )
+      ) &&
       data.targetListingId is string && data.targetListingId.size() <= 128 &&
       data.targetListingTitle is string && data.targetListingTitle.size() <= 120 &&
       data.status in ['pending', 'approved', 'rejected'] &&
       data.adminNote is string && data.adminNote.size() <= 200 &&
       data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll([
+        'freePlanName', 'freeMaxListings',
+        'proPlanName', 'proPriceEgp', 'proMaxListings', 'proFeaturedCredits', 'proVerifiedBadge', 'proEnabled',
+        'agencyPlanName', 'agencyPriceEgp', 'agencyMaxListings', 'agencyFeaturedCredits', 'agencyVerifiedBadge', 'agencyEnabled',
+        'featuredBoostEnabled', 'featuredBoostPriceEgp', 'featuredDurationDays', 'maxFeaturedOnHome',
+        'paymentReceiverPhone', 'vodafoneCashEnabled', 'instapayEnabled', 'requirePaymentProof',
+        'allowBrokerPublishing', 'defaultListingStatus', 'minPriceEgp', 'maxPriceEgp',
+        'updatedAt'
+      ]) && data.keys().hasOnly([
+        'freePlanName', 'freeMaxListings',
+        'proPlanName', 'proPriceEgp', 'proMaxListings', 'proFeaturedCredits', 'proVerifiedBadge', 'proEnabled',
+        'agencyPlanName', 'agencyPriceEgp', 'agencyMaxListings', 'agencyFeaturedCredits', 'agencyVerifiedBadge', 'agencyEnabled',
+        'featuredBoostEnabled', 'featuredBoostPriceEgp', 'featuredDurationDays', 'maxFeaturedOnHome',
+        'paymentReceiverPhone', 'vodafoneCashEnabled', 'instapayEnabled', 'requirePaymentProof',
+        'allowBrokerPublishing', 'defaultListingStatus', 'minPriceEgp', 'maxPriceEgp',
+        'updatedAt'
+      ]) &&
+      data.freePlanName is string && data.freePlanName.size() >= 2 && data.freePlanName.size() <= 60 &&
+      data.freeMaxListings is int && data.freeMaxListings >= 1 && data.freeMaxListings <= 50 &&
+      data.proPlanName is string && data.proPlanName.size() >= 2 && data.proPlanName.size() <= 60 &&
+      data.proPriceEgp is int && data.proPriceEgp >= 0 && data.proPriceEgp <= 50000 &&
+      data.proMaxListings is int && data.proMaxListings >= 1 && data.proMaxListings <= 500 &&
+      data.proFeaturedCredits is int && data.proFeaturedCredits >= 0 && data.proFeaturedCredits <= 100 &&
+      data.proVerifiedBadge is bool &&
+      data.proEnabled is bool &&
+      data.agencyPlanName is string && data.agencyPlanName.size() >= 2 && data.agencyPlanName.size() <= 60 &&
+      data.agencyPriceEgp is int && data.agencyPriceEgp >= 0 && data.agencyPriceEgp <= 100000 &&
+      data.agencyMaxListings is int && data.agencyMaxListings >= 1 && data.agencyMaxListings <= 500 &&
+      data.agencyFeaturedCredits is int && data.agencyFeaturedCredits >= 0 && data.agencyFeaturedCredits <= 100 &&
+      data.agencyVerifiedBadge is bool &&
+      data.agencyEnabled is bool &&
+      data.featuredBoostEnabled is bool &&
+      data.featuredBoostPriceEgp is int && data.featuredBoostPriceEgp >= 0 && data.featuredBoostPriceEgp <= 50000 &&
+      data.featuredDurationDays is int && data.featuredDurationDays >= 1 && data.featuredDurationDays <= 365 &&
+      data.maxFeaturedOnHome is int && data.maxFeaturedOnHome >= 1 && data.maxFeaturedOnHome <= 50 &&
+      data.paymentReceiverPhone is string && data.paymentReceiverPhone.size() >= 8 && data.paymentReceiverPhone.size() <= 20 &&
+      data.paymentReceiverPhone.matches('^[0-9+\\s\\-]{8,20}$') &&
+      data.vodafoneCashEnabled is bool &&
+      data.instapayEnabled is bool &&
+      data.requirePaymentProof is bool &&
+      data.allowBrokerPublishing is bool &&
+      data.defaultListingStatus in ['available', 'paused'] &&
+      data.minPriceEgp is int && data.minPriceEgp >= 100 && data.minPriceEgp <= 50000 &&
+      data.maxPriceEgp is int && data.maxPriceEgp >= 500 && data.maxPriceEgp <= 100000 &&
+      data.maxPriceEgp >= data.minPriceEgp &&
       data.updatedAt is timestamp;
     }
 
@@ -245,7 +335,7 @@ service cloud.firestore {
         incoming().uid == userId &&
         incoming().email == request.auth.token.email &&
         incoming().subscriptionPlan == 'free' &&
-        incoming().maxListings == 2 &&
+        incoming().maxListings == expectedFreeMaxListings() &&
         incoming().featuredCredits == 0 &&
         incoming().isVerifiedBroker == false &&
         incoming().createdAt == request.time &&
@@ -426,6 +516,12 @@ service cloud.firestore {
         incoming().adminNote == '' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
+        incoming().amountEgp == expectedRequestPrice(incoming().requestType) &&
+        (
+          !isPaymentProofRequired() ||
+          incoming().transferReference.size() >= 4 ||
+          ('receiptImageUrl' in incoming() && incoming().receiptImageUrl.size() >= 30)
+        ) &&
         (
           incoming().requestType != 'featured_boost' ||
           (
@@ -492,6 +588,28 @@ service cloud.firestore {
         ]);
 
       allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // =========================================================
+    // Collection: /platformSettings/{settingId}
+    // =========================================================
+    match /platformSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'config';
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'config' &&
+        isValidPlatformSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'config' &&
+        isValidPlatformSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
     }
   }
 }

@@ -22,6 +22,7 @@ import {
   type HousingListing,
   type InquiryStatus,
   type ListingStatus,
+  type PlatformSettings,
   type SubRequestType,
   type SubscriptionRequest,
   type UserProfile,
@@ -29,6 +30,7 @@ import {
 import { SmartImage } from './SmartImage';
 
 interface BrokerDashboardProps {
+  settings: PlatformSettings;
   userProfile: UserProfile | null;
   brokerListings: HousingListing[];
   incomingInquiries: BookingInquiry[];
@@ -57,6 +59,7 @@ interface BrokerDashboardProps {
 type BrokerTab = 'listings' | 'incoming' | 'sent' | 'account';
 
 export function BrokerDashboard({
+  settings,
   userProfile,
   brokerListings,
   incomingInquiries,
@@ -159,8 +162,14 @@ export function BrokerDashboard({
           <button
             type="button"
             onClick={onOpenNewListing}
-            disabled={reachedQuota}
-            title={reachedQuota ? 'وصلت للحد الأقصى لباقتك الحالية' : 'نشر إعلان جديد'}
+            disabled={reachedQuota || !settings.allowBrokerPublishing}
+            title={
+              !settings.allowBrokerPublishing
+                ? 'تم إيقاف نشر الإعلانات الجديدة مؤقتاً من قبل الإدارة'
+                : reachedQuota
+                  ? 'وصلت للحد الأقصى لباقتك الحالية'
+                  : 'نشر إعلان جديد'
+            }
             className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -177,11 +186,17 @@ export function BrokerDashboard({
         </div>
       </div>
 
+      {!settings.allowBrokerPublishing && (
+        <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-5 py-3.5 text-sm text-[#8A611C]">
+          النشر الجديد للإعلانات متوقف مؤقتاً من إعدادات إدارة المنصة. يمكنك الاستمرار في تعديل وحداتك الحالية أو متابعة طلبات المعاينة.
+        </div>
+      )}
+
       {/* Quota Warning Banner if limit reached */}
-      {reachedQuota && (
+      {reachedQuota && settings.proEnabled && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-amber-900">
-            وصلت إلى الحد الأقصى لباقتك الحالية ({userProfile.maxListings} وحدات). قم بالترقية إلى باقة السمسار المحترف لنشر حتى 15 وحدة والحصول على 3 إعلانات مميزة.
+            وصلت إلى الحد الأقصى لباقتك الحالية ({userProfile.maxListings} وحدات). قم بالترقية إلى {settings.proPlanName} لنشر حتى {settings.proMaxListings} وحدة والحصول على {settings.proFeaturedCredits} إعلانات مميزة.
           </p>
           <button
             type="button"
@@ -335,14 +350,14 @@ export function BrokerDashboard({
                       <option value="paused">موقوف مؤقتاً</option>
                     </select>
 
-                    {!item.isFeatured && item.status === 'available' && (
+                    {!item.isFeatured && item.status === 'available' && settings.featuredBoostEnabled && (
                       <button
                         type="button"
                         onClick={() => onRequestBoost(item)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Star className="w-3.5 h-3.5" />
-                        تمييز (75 ج.م)
+                        تمييز ({formatEgp(settings.featuredBoostPriceEgp)} ج.م)
                       </button>
                     )}
 
@@ -617,8 +632,20 @@ export function BrokerDashboard({
                           الوحدة: {req.targetListingTitle}
                         </div>
                       )}
-                      <div className="text-xs text-slate-500 mt-1 tabular-nums">
-                        {formatEgp(req.amountEgp)} ج.م · مرجع: {req.transferReference}
+                      <div className="text-xs text-slate-500 mt-1 tabular-nums flex items-center flex-wrap gap-1.5">
+                        <span>{formatEgp(req.amountEgp)} ج.م</span>
+                        {req.transferReference && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>مرجع: {req.transferReference}</span>
+                          </>
+                        )}
+                        {req.receiptImageUrl && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#0D3B2E] font-medium">مرفق صورة إيصال الدفع</span>
+                          </>
+                        )}
                       </div>
                       {req.adminNote && (
                         <div className="text-xs text-slate-600 mt-1">

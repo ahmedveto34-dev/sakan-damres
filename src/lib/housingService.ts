@@ -15,8 +15,10 @@ import {
 } from 'firebase/firestore';
 import {
   ADMIN_BOOTSTRAP_EMAIL,
+  DEFAULT_PLATFORM_SETTINGS,
   INITIAL_DAMAREES_TEMPLATES,
-  SUB_REQUEST_PRICES,
+  PHONE_REGEX,
+  getRequestPriceFromSettings,
   sanitizeStr,
   type AccountType,
   type AmenityKey,
@@ -26,6 +28,7 @@ import {
   type InquiryStatus,
   type ListingStatus,
   type PaymentMethod,
+  type PlatformSettings,
   type PropertyRequest,
   type PropertyRequestStatus,
   type SubRequestStatus,
@@ -70,7 +73,86 @@ export async function checkIsAdmin(user: User | null): Promise<boolean> {
   }
 }
 
-export async function ensureUserProfile(user: User): Promise<UserProfile> {
+export async function fetchPlatformSettings(): Promise<PlatformSettings> {
+  const path = 'platformSettings/config';
+  try {
+    const snap = await getDoc(doc(db, 'platformSettings', 'config'));
+    if (!snap.exists()) {
+      return { ...DEFAULT_PLATFORM_SETTINGS };
+    }
+    return {
+      ...DEFAULT_PLATFORM_SETTINGS,
+      ...(snap.data() as Partial<PlatformSettings>),
+    };
+  } catch {
+    return { ...DEFAULT_PLATFORM_SETTINGS };
+  }
+}
+
+export async function savePlatformSettingsAdmin(
+  draft: Omit<PlatformSettings, 'updatedAt'>,
+): Promise<PlatformSettings> {
+  const path = 'platformSettings/config';
+  const minPriceEgp = clampInt(draft.minPriceEgp, 100, 50000);
+  const maxPriceEgp = Math.max(minPriceEgp, clampInt(draft.maxPriceEgp, 500, 100000));
+  const rawPhone = sanitizeStr(draft.paymentReceiverPhone, 20);
+  const safePhone = PHONE_REGEX.test(rawPhone)
+    ? rawPhone
+    : DEFAULT_PLATFORM_SETTINGS.paymentReceiverPhone;
+  const freePlanName = sanitizeStr(draft.freePlanName, 60);
+  const proPlanName = sanitizeStr(draft.proPlanName, 60);
+  const agencyPlanName = sanitizeStr(draft.agencyPlanName, 60);
+
+  const sanitized: Omit<PlatformSettings, 'updatedAt'> = {
+    freePlanName: freePlanName.length >= 2 ? freePlanName : DEFAULT_PLATFORM_SETTINGS.freePlanName,
+    freeMaxListings: clampInt(draft.freeMaxListings, 1, 50),
+    proPlanName: proPlanName.length >= 2 ? proPlanName : DEFAULT_PLATFORM_SETTINGS.proPlanName,
+    proPriceEgp: clampInt(draft.proPriceEgp, 0, 50000),
+    proMaxListings: clampInt(draft.proMaxListings, 1, 500),
+    proFeaturedCredits: clampInt(draft.proFeaturedCredits, 0, 100),
+    proVerifiedBadge: Boolean(draft.proVerifiedBadge),
+    proEnabled: Boolean(draft.proEnabled),
+    agencyPlanName:
+      agencyPlanName.length >= 2 ? agencyPlanName : DEFAULT_PLATFORM_SETTINGS.agencyPlanName,
+    agencyPriceEgp: clampInt(draft.agencyPriceEgp, 0, 100000),
+    agencyMaxListings: clampInt(draft.agencyMaxListings, 1, 500),
+    agencyFeaturedCredits: clampInt(draft.agencyFeaturedCredits, 0, 100),
+    agencyVerifiedBadge: Boolean(draft.agencyVerifiedBadge),
+    agencyEnabled: Boolean(draft.agencyEnabled),
+    featuredBoostEnabled: Boolean(draft.featuredBoostEnabled),
+    featuredBoostPriceEgp: clampInt(draft.featuredBoostPriceEgp, 0, 50000),
+    featuredDurationDays: clampInt(draft.featuredDurationDays, 1, 365),
+    maxFeaturedOnHome: clampInt(draft.maxFeaturedOnHome, 1, 50),
+    paymentReceiverPhone: safePhone,
+    vodafoneCashEnabled: Boolean(draft.vodafoneCashEnabled),
+    instapayEnabled: Boolean(draft.instapayEnabled),
+    requirePaymentProof: Boolean(draft.requirePaymentProof),
+    allowBrokerPublishing: Boolean(draft.allowBrokerPublishing),
+    defaultListingStatus: draft.defaultListingStatus === 'paused' ? 'paused' : 'available',
+    minPriceEgp,
+    maxPriceEgp,
+  };
+
+  try {
+    const ref = doc(db, 'platformSettings', 'config');
+    await setDoc(ref, {
+      ...sanitized,
+      updatedAt: serverTimestamp(),
+    });
+    const snap = await getDoc(ref);
+    return {
+      ...DEFAULT_PLATFORM_SETTINGS,
+      ...(snap.data() as Partial<PlatformSettings>),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function ensureUserProfile(
+  user: User,
+  defaultFreeMaxListings = DEFAULT_PLATFORM_SETTINGS.freeMaxListings,
+): Promise<UserProfile> {
   const path = `users/${user.uid}`;
   try {
     const ref = doc(db, 'users', user.uid);
@@ -92,7 +174,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       accountType: 'student' as AccountType,
       officeName: '',
       subscriptionPlan: 'free' as const,
-      maxListings: 2,
+      maxListings: clampInt(defaultFreeMaxListings, 1, 50),
       featuredCredits: 0,
       isVerifiedBroker: false,
       createdAt: serverTimestamp(),
@@ -200,15 +282,22 @@ export interface ListingFormPayload {
   brokerOffice: string;
   contactPhone: string;
   status?: ListingStatus;
+  isFeatured?: boolean;
+  isBrokerVerified?: boolean;
 }
 
 export async function createListing(
   ownerId: string,
   payload: ListingFormPayload,
   isBrokerVerified: boolean,
+  options?: {
+    defaultStatus?: ListingStatus;
+    isAdminOverride?: boolean;
+  },
 ): Promise<string> {
   const ref = doc(collection(db, 'listings'));
   const path = `listings/${ref.id}`;
+  const adminMode = Boolean(options?.isAdminOverride);
   try {
     await setDoc(ref, {
       ownerId,
@@ -219,7 +308,7 @@ export async function createListing(
       area: payload.area,
       addressHint: sanitizeStr(payload.addressHint, 120),
       distanceMinutes: clampInt(payload.distanceMinutes, 1, 60),
-      priceEgp: clampInt(payload.priceEgp, 200, 50000),
+      priceEgp: clampInt(payload.priceEgp, 100, 100000),
       roomsCount: clampInt(payload.roomsCount, 1, 10),
       bedsCount: clampInt(payload.bedsCount, 1, 16),
       floorNumber: clampInt(payload.floorNumber, 0, 20),
@@ -228,9 +317,13 @@ export async function createListing(
       brokerName: sanitizeStr(payload.brokerName, 80),
       brokerOffice: sanitizeStr(payload.brokerOffice, 80),
       contactPhone: sanitizeStr(payload.contactPhone, 20),
-      isFeatured: false,
-      isBrokerVerified: Boolean(isBrokerVerified),
-      status: 'available' as ListingStatus,
+      isFeatured: adminMode ? Boolean(payload.isFeatured) : false,
+      isBrokerVerified: adminMode
+        ? Boolean(payload.isBrokerVerified ?? isBrokerVerified)
+        : Boolean(isBrokerVerified),
+      status: (adminMode && payload.status
+        ? payload.status
+        : options?.defaultStatus ?? 'available') as ListingStatus,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -242,7 +335,11 @@ export async function createListing(
 
 export async function updateListing(
   listingId: string,
-  payload: Partial<ListingFormPayload> & { status?: ListingStatus },
+  payload: Partial<ListingFormPayload> & {
+    status?: ListingStatus;
+    isFeatured?: boolean;
+    isBrokerVerified?: boolean;
+  },
 ): Promise<void> {
   const path = `listings/${listingId}`;
   try {
@@ -260,7 +357,7 @@ export async function updateListing(
     if (payload.distanceMinutes !== undefined)
       cleanUpdates.distanceMinutes = clampInt(payload.distanceMinutes, 1, 60);
     if (payload.priceEgp !== undefined)
-      cleanUpdates.priceEgp = clampInt(payload.priceEgp, 200, 50000);
+      cleanUpdates.priceEgp = clampInt(payload.priceEgp, 100, 100000);
     if (payload.roomsCount !== undefined)
       cleanUpdates.roomsCount = clampInt(payload.roomsCount, 1, 10);
     if (payload.bedsCount !== undefined)
@@ -278,6 +375,9 @@ export async function updateListing(
     if (payload.contactPhone !== undefined)
       cleanUpdates.contactPhone = sanitizeStr(payload.contactPhone, 20);
     if (payload.status !== undefined) cleanUpdates.status = payload.status;
+    if (payload.isFeatured !== undefined) cleanUpdates.isFeatured = Boolean(payload.isFeatured);
+    if (payload.isBrokerVerified !== undefined)
+      cleanUpdates.isBrokerVerified = Boolean(payload.isBrokerVerified);
 
     await updateDoc(doc(db, 'listings', listingId), cleanUpdates);
   } catch (error) {
@@ -297,6 +397,70 @@ export async function toggleListingFeaturedAdmin(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function toggleListingVerifiedAdmin(
+  listingId: string,
+  isBrokerVerified: boolean,
+): Promise<void> {
+  const path = `listings/${listingId}`;
+  try {
+    await updateDoc(doc(db, 'listings', listingId), {
+      isBrokerVerified,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function bulkUpdateListingsAdmin(
+  listingIds: string[],
+  updates: {
+    isFeatured?: boolean;
+    status?: ListingStatus;
+    isBrokerVerified?: boolean;
+  },
+): Promise<void> {
+  if (listingIds.length === 0) return;
+  const path = 'listings';
+  try {
+    const cleanUpdates: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (updates.isFeatured !== undefined) cleanUpdates.isFeatured = Boolean(updates.isFeatured);
+    if (updates.status !== undefined) cleanUpdates.status = updates.status;
+    if (updates.isBrokerVerified !== undefined)
+      cleanUpdates.isBrokerVerified = Boolean(updates.isBrokerVerified);
+
+    for (let i = 0; i < listingIds.length; i += 400) {
+      const batch = writeBatch(db);
+      const chunk = listingIds.slice(i, i + 400);
+      chunk.forEach((id) => {
+        batch.update(doc(db, 'listings', id), cleanUpdates);
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function bulkDeleteListingsAdmin(listingIds: string[]): Promise<void> {
+  if (listingIds.length === 0) return;
+  const path = 'listings';
+  try {
+    for (let i = 0; i < listingIds.length; i += 400) {
+      const batch = writeBatch(db);
+      const chunk = listingIds.slice(i, i + 400);
+      chunk.forEach((id) => {
+        batch.delete(doc(db, 'listings', id));
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -394,22 +558,31 @@ export async function createSubscriptionRequest(
     requestType: SubRequestType;
     paymentMethod: PaymentMethod;
     transferReference: string;
+    receiptImageUrl?: string;
     targetListingId?: string;
     targetListingTitle?: string;
   },
+  settings: PlatformSettings = DEFAULT_PLATFORM_SETTINGS,
 ): Promise<string> {
   const ref = doc(collection(db, 'subscriptionRequests'));
   const path = `subscriptionRequests/${ref.id}`;
   const isBoost = payload.requestType === 'featured_boost';
+  const rawReceipt = (payload.receiptImageUrl || '').trim();
+  const safeReceipt =
+    rawReceipt.length <= 260000 &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(rawReceipt)
+      ? rawReceipt
+      : '';
   try {
     await setDoc(ref, {
       userId,
       brokerName: sanitizeStr(payload.brokerName, 80),
       contactPhone: sanitizeStr(payload.contactPhone, 20),
       requestType: payload.requestType,
-      amountEgp: SUB_REQUEST_PRICES[payload.requestType],
+      amountEgp: getRequestPriceFromSettings(payload.requestType, settings),
       paymentMethod: payload.paymentMethod,
       transferReference: sanitizeStr(payload.transferReference, 60),
+      receiptImageUrl: safeReceipt,
       targetListingId: isBoost ? sanitizeStr(payload.targetListingId || '', 128) : '',
       targetListingTitle: isBoost ? sanitizeStr(payload.targetListingTitle || '', 120) : '',
       status: 'pending' as SubRequestStatus,
@@ -457,6 +630,7 @@ export async function processSubscriptionRequestAdmin(
   req: SubscriptionRequest,
   decision: 'approved' | 'rejected',
   adminNote: string,
+  settings: PlatformSettings = DEFAULT_PLATFORM_SETTINGS,
 ): Promise<void> {
   const path = `subscriptionRequests/${req.id}`;
   try {
@@ -472,17 +646,17 @@ export async function processSubscriptionRequestAdmin(
       if (req.requestType === 'plan_pro') {
         batch.update(doc(db, 'users', req.userId), {
           subscriptionPlan: 'pro',
-          maxListings: 15,
-          featuredCredits: 3,
-          isVerifiedBroker: true,
+          maxListings: settings.proMaxListings,
+          featuredCredits: settings.proFeaturedCredits,
+          isVerifiedBroker: settings.proVerifiedBadge,
           updatedAt: serverTimestamp(),
         });
       } else if (req.requestType === 'plan_agency') {
         batch.update(doc(db, 'users', req.userId), {
           subscriptionPlan: 'agency',
-          maxListings: 100,
-          featuredCredits: 10,
-          isVerifiedBroker: true,
+          maxListings: settings.agencyMaxListings,
+          featuredCredits: settings.agencyFeaturedCredits,
+          isVerifiedBroker: settings.agencyVerifiedBadge,
           updatedAt: serverTimestamp(),
         });
       } else if (req.requestType === 'featured_boost' && req.targetListingId) {

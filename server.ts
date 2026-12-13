@@ -312,11 +312,12 @@ function buildAdminReplyMessage(params: {
   matchedListingTitle: string;
 }): string {
   const lines = [
-    '*رد وتحديث من إدارة سكن دماريس | Sakan Damarees*',
+    '*مرحباً بك في منصة سكن دماريس | Sakan Damarees*',
     '',
     `أهلاً بك أ. *${params.clientName}*،`,
-    `بخصوص طلبك الخاص (${params.unitTypeLabel} — ${params.areaLabel}):`,
+    'نسعد بتواصلك معنا ويشرفنا خدمتك في توفير أفضل سكن يناسب احتياجك في منطقة دماريس.',
     '',
+    `*بخصوص طلبك:* ${params.unitTypeLabel} — ${params.areaLabel}`,
     `*حالة الطلب الآن:* ${params.statusLabel}`,
   ];
 
@@ -324,12 +325,18 @@ function buildAdminReplyMessage(params: {
     lines.push(`*الوحدة المقترحة:* ${params.matchedListingTitle}`);
   }
 
+  if (params.adminReply.trim().length > 0) {
+    lines.push('', '*تفاصيل رد الإدارة:*', params.adminReply.trim());
+  } else {
+    lines.push(
+      '',
+      'تم استلام طلبك بنجاح ومراجعته من فريق إدارة سكن دماريس، ونعمل الآن على توفير أنسب وحدة مطابقة لمواصفاتك والتواصل معك فوراً لتحديد موعد المعاينة.',
+    );
+  }
+
   lines.push(
     '',
-    '*تفاصيل رد الإدارة:*',
-    params.adminReply,
-    '',
-    'يسعدنا تنسيق موعد المعاينة معك في أقرب وقت.',
+    'يسعدنا دائماً خدمتك وتنسيق موعد المعاينة معك في أقرب وقت.',
     `رقم الإدارة (اتصال / واتساب): ${SUPPORT_PHONE}`,
   );
 
@@ -466,8 +473,8 @@ async function startServer() {
     const matchedListingTitle = cleanText(body.matchedListingTitle, 120);
 
     const toDigits = normalizeWhatsappDigits(rawPhone);
-    if (clientName.length < 2 || !toDigits || adminReply.length < 2) {
-      res.status(400).json({ error: 'يرجى التأكد من نص الرد ورقم واتساب العميل.' });
+    if (clientName.length < 2 || !toDigits) {
+      res.status(400).json({ error: 'يرجى التأكد من اسم العميل ورقم الواتساب.' });
       return;
     }
 
