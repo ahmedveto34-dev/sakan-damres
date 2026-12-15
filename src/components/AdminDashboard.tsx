@@ -388,7 +388,7 @@ export function AdminDashboard({
             {whatsappStatus.verified
               ? `الربط التلقائي عبر Meta WhatsApp Cloud API مفعّل ومتصل بنجاح${whatsappStatus.displayPhone ? ` (${whatsappStatus.displayPhone})` : ''}: تصل رسالة الترحيب وردود الإدارة تلقائياً إلى واتساب العميل.`
               : whatsappStatus.hint ||
-                'ملاحظة: لتفعيل الإرسال الصامت التلقائي 100% عبر واتساب، أضف مفاتيح WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID في إعدادات Secrets. وحتى ذلك الحين تُجهَّز الرسالة الاحترافية تلقائياً للإرسال بضغطة واحدة عبر واتساب.'}
+                'ملاحظة: لتفعيل الإرسال الصامت التلقائي 100% عبر واتساب، أضف مفاتيح WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID في متغيرات البيئة (Vercel → Settings → Environment Variables أو Secrets). وحتى ذلك الحين تُجهَّز الرسالة الاحترافية تلقائياً للإرسال بضغطة واحدة عبر واتساب.'}
           </div>
 
           {allPropertyRequests.length === 0 ? (

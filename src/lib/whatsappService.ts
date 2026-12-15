@@ -102,7 +102,20 @@ export async function fetchWhatsAppConfigStatus(): Promise<WhatsAppStatusResult>
   try {
     const headers = await getAuthHeaders();
     const res = await fetch('/api/whatsapp/status', { headers });
-    if (!res.ok) return { configured: false, verified: false };
+    if (!res.ok) {
+      if (res.status === 404) {
+        return {
+          configured: false,
+          verified: false,
+          hint: 'مسارات الإرسال التلقائي (/api/whatsapp/*) غير منشورة بعد على الاستضافة الحالية. ارفع آخر نسخة من المشروع إلى Vercel ثم أعد النشر (Redeploy).',
+        };
+      }
+      return {
+        configured: false,
+        verified: false,
+        hint: `تعذر فحص حالة الربط مع واتساب (HTTP ${res.status}). تأكد من إعادة نشر المشروع على Vercel بعد إضافة المتغيرات.`,
+      };
+    }
     const data = (await res.json()) as Partial<WhatsAppStatusResult>;
     return {
       configured: Boolean(data.configured),
