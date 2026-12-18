@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
+  Archive,
   Check,
+  CheckCircle2,
   Clock,
   Database,
   Edit3,
@@ -13,6 +15,7 @@ import {
   Phone,
   PlayCircle,
   Plus,
+  RotateCcw,
   Search,
   Send,
   Settings,
@@ -85,6 +88,7 @@ interface AdminDashboardProps {
       matchedListingId: string;
       matchedListingTitle: string;
     },
+    options?: { skipWhatsApp?: boolean },
   ) => Promise<WhatsAppDeliveryResult | null>;
   onDeletePropertyRequest: (requestId: string) => Promise<void>;
 }
@@ -125,6 +129,10 @@ export function AdminDashboard({
   const [matchedListingDrafts, setMatchedListingDrafts] = useState<Record<string, string>>({});
   const [waDeliveries, setWaDeliveries] = useState<Record<string, WhatsAppDeliveryResult>>({});
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
+  const [propReqFilter, setPropReqFilter] = useState<'active' | 'archived'>('active');
+  const [propReqSearch, setPropReqSearch] = useState('');
+  const [confirmDeleteReqId, setConfirmDeleteReqId] = useState<string | null>(null);
+  const [subReqFilter, setSubReqFilter] = useState<'pending' | 'archived'>('pending');
 
   // Full Listings Control state
   const [listingSearch, setListingSearch] = useState('');
@@ -139,7 +147,36 @@ export function AdminDashboard({
   const confirmedRevenue = allSubRequests
     .filter((r) => r.status === 'approved')
     .reduce((acc, r) => acc + r.amountEgp, 0);
-  const pendingSubCount = allSubRequests.filter((r) => r.status === 'pending').length;
+  const pendingSubRequests = useMemo(
+    () => allSubRequests.filter((r) => r.status === 'pending'),
+    [allSubRequests],
+  );
+  const archivedSubRequests = useMemo(
+    () => allSubRequests.filter((r) => r.status !== 'pending'),
+    [allSubRequests],
+  );
+  const pendingSubCount = pendingSubRequests.length;
+  const activePropertyRequests = useMemo(
+    () => allPropertyRequests.filter((r) => r.status !== 'closed'),
+    [allPropertyRequests],
+  );
+  const archivedPropertyRequests = useMemo(
+    () => allPropertyRequests.filter((r) => r.status === 'closed'),
+    [allPropertyRequests],
+  );
+  const visiblePropertyRequests = useMemo(() => {
+    const source =
+      propReqFilter === 'archived' ? archivedPropertyRequests : activePropertyRequests;
+    const q = propReqSearch.trim().toLowerCase();
+    if (!q) return source;
+    return source.filter((req) => {
+      const hay =
+        `${req.clientName} ${req.clientPhone} ${req.clientWhatsapp} ${req.clientEmail} ${AREA_LABELS[req.preferredArea]} ${UNIT_TYPE_LABELS[req.unitType]} ${req.notes} ${req.adminReply}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [activePropertyRequests, archivedPropertyRequests, propReqFilter, propReqSearch]);
+  const visibleSubRequests =
+    subReqFilter === 'archived' ? archivedSubRequests : pendingSubRequests;
   const openPropReqCount = allPropertyRequests.filter(
     (r) => r.status === 'pending' || r.status === 'searching',
   ).length;
@@ -251,9 +288,66 @@ export function AdminDashboard({
         matchedListingId: listingId,
         matchedListingTitle: matchedListing ? matchedListing.title : req.matchedListingTitle,
       });
-      if (waResult) {
+      if (waResult && nextStatus !== 'closed') {
         setWaDeliveries((prev) => ({ ...prev, [req.id]: waResult }));
       }
+      if (nextStatus === 'closed') {
+        setStatusDrafts((prev) => {
+          const copy = { ...prev };
+          delete copy[req.id];
+          return copy;
+        });
+      }
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const handleQuickArchivePropertyRequest = async (req: PropertyRequest) => {
+    const replyText = (replyDrafts[req.id] ?? req.adminReply).trim();
+    const listingId = matchedListingDrafts[req.id] ?? req.matchedListingId;
+    const matchedListing = allListings.find((l) => l.id === listingId);
+
+    setProcessingId(req.id);
+    try {
+      await onReplyPropertyRequest(
+        req,
+        {
+          status: 'closed',
+          adminReply: replyText,
+          matchedListingId: listingId,
+          matchedListingTitle: matchedListing ? matchedListing.title : req.matchedListingTitle,
+        },
+        { skipWhatsApp: true },
+      );
+      setStatusDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[req.id];
+        return copy;
+      });
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const handleRestorePropertyRequest = async (req: PropertyRequest) => {
+    setProcessingId(req.id);
+    try {
+      await onReplyPropertyRequest(
+        req,
+        {
+          status: 'searching',
+          adminReply: req.adminReply,
+          matchedListingId: req.matchedListingId,
+          matchedListingTitle: req.matchedListingTitle,
+        },
+        { skipWhatsApp: true },
+      );
+      setStatusDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[req.id];
+        return copy;
+      });
     } finally {
       setProcessingId(null);
     }
@@ -335,7 +429,7 @@ export function AdminDashboard({
               : 'text-stone-700 hover:text-[#0B1320]'
           }`}
         >
-          طلبات العقار ({allPropertyRequests.length})
+          طلبات العقار ({activePropertyRequests.length})
         </button>
         <button
           type="button"
@@ -346,7 +440,7 @@ export function AdminDashboard({
               : 'text-stone-700 hover:text-[#0B1320]'
           }`}
         >
-          الاشتراكات والتمييز ({allSubRequests.length})
+          الاشتراكات والتمييز ({pendingSubCount})
         </button>
         <button
           type="button"
@@ -391,12 +485,57 @@ export function AdminDashboard({
                 'ملاحظة: لتفعيل الإرسال الصامت التلقائي 100% عبر واتساب، أضف مفاتيح WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID في متغيرات البيئة (Vercel → Settings → Environment Variables أو Secrets). وحتى ذلك الحين تُجهَّز الرسالة الاحترافية تلقائياً للإرسال بضغطة واحدة عبر واتساب.'}
           </div>
 
-          {allPropertyRequests.length === 0 ? (
-            <div className="bg-white border border-[#E5E0D5] rounded-xl p-12 text-center text-sm text-stone-500">
-              لا توجد طلبات عقار مخصصة من العملاء حتى الآن. عندما يقدم عميل طلباً من صفحة "اطلب سكنك" سيظهر هنا بكامل بياناته للرد الفوري.
+          {/* Active / Archive Sub-Filter + Search Bar */}
+          <div className="bg-white border border-[#E5E0D5] rounded-xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-lg w-full md:w-fit">
+              <button
+                type="button"
+                onClick={() => setPropReqFilter('active')}
+                className={`flex-1 md:flex-none min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  propReqFilter === 'active'
+                    ? 'bg-[#0B1320] text-[#E5C787]'
+                    : 'text-stone-700 hover:text-[#0B1320]'
+                }`}
+              >
+                الطلبات النشطة ({activePropertyRequests.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPropReqFilter('archived')}
+                className={`flex-1 md:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  propReqFilter === 'archived'
+                    ? 'bg-[#0B1320] text-[#E5C787]'
+                    : 'text-stone-700 hover:text-[#0B1320]'
+                }`}
+              >
+                <Archive className="w-3.5 h-3.5" />
+                الأرشيف — المكتملة ({archivedPropertyRequests.length})
+              </button>
+            </div>
+
+            <div className="relative flex-1 md:max-w-xs">
+              <Search className="w-4 h-4 text-stone-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={propReqSearch}
+                onChange={(e) => setPropReqSearch(e.target.value)}
+                placeholder="بحث باسم العميل أو الهاتف أو النطاق..."
+                className="w-full min-h-[40px] pr-9 pl-3 py-1.5 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+              />
+            </div>
+          </div>
+
+          {visiblePropertyRequests.length === 0 ? (
+            <div className="bg-white border border-[#E5E0D5] rounded-xl p-10 sm:p-12 text-center text-sm text-stone-500">
+              {propReqFilter === 'archived'
+                ? 'لا توجد طلبات مؤرشفة في الأرشيف بعد. عند اكتمال أي طلب يتم نقله تلقائياً إلى هنا.'
+                : allPropertyRequests.length === 0
+                  ? 'لا توجد طلبات عقار مخصصة من العملاء حتى الآن. عندما يقدم عميل طلباً من صفحة "اطلب سكنك" سيظهر هنا بكامل بياناته للرد الفوري.'
+                  : 'جميع الطلبات الحالية مكتملة ومؤرشفة، أو لا توجد نتائج مطابقة للبحث.'}
             </div>
           ) : (
-            allPropertyRequests.map((req) => {
+            visiblePropertyRequests.map((req) => {
+              const isArchived = req.status === 'closed';
               const currentReply = replyDrafts[req.id] ?? req.adminReply;
               const currentStatus = statusDrafts[req.id] ?? req.status;
               const currentMatchedId = matchedListingDrafts[req.id] ?? req.matchedListingId;
@@ -416,10 +555,12 @@ export function AdminDashboard({
               return (
                 <div
                   key={req.id}
-                  className="bg-white border border-[#E5E0D5] rounded-2xl overflow-hidden"
+                  className={`bg-white border rounded-2xl overflow-hidden ${
+                    isArchived ? 'border-[#E5E0D5] opacity-95' : 'border-[#E5E0D5]'
+                  }`}
                 >
                   {/* Request Top Header */}
-                  <div className="px-6 py-4 bg-[#FAF9F6] border-b border-[#E5E0D5] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="px-4 sm:px-6 py-4 bg-[#FAF9F6] border-b border-[#E5E0D5] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center flex-wrap gap-2 text-sm">
                         <span className="font-display font-extrabold text-[#0B1320]">
@@ -434,18 +575,29 @@ export function AdminDashboard({
                           ميزانية حتى {formatEgp(req.maxBudgetEgp)} ج.م
                         </span>
                       </div>
-                      {formatRequestDateTime(req.createdAt) && (
-                        <div className="flex items-center gap-1.5 text-xs text-stone-500 tabular-nums">
-                          <Clock className="w-3.5 h-3.5 text-[#B3873B] shrink-0" />
-                          <span>تاريخ ووقت الطلب:</span>
-                          <span className="font-semibold text-[#0B1320]">
-                            {formatRequestDateTime(req.createdAt)}
+                      <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500 tabular-nums">
+                        {formatRequestDateTime(req.createdAt) && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-[#B3873B] shrink-0" />
+                            <span>تاريخ الطلب:</span>
+                            <span className="font-semibold text-[#0B1320]">
+                              {formatRequestDateTime(req.createdAt)}
+                            </span>
                           </span>
-                        </div>
-                      )}
+                        )}
+                        {isArchived && formatRequestDateTime(req.updatedAt) && (
+                          <span className="inline-flex items-center gap-1.5 text-[#0D3B2E]">
+                            <Archive className="w-3.5 h-3.5 shrink-0" />
+                            <span>تاريخ الأرشفة:</span>
+                            <span className="font-semibold">
+                              {formatRequestDateTime(req.updatedAt)}
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center flex-wrap gap-2 shrink-0">
                       <span
                         className={`text-xs font-bold ${
                           req.status === 'fulfilled'
@@ -453,25 +605,70 @@ export function AdminDashboard({
                             : req.status === 'searching'
                               ? 'text-[#9A7028]'
                               : req.status === 'closed'
-                                ? 'text-stone-500'
+                                ? 'text-stone-600'
                                 : 'text-[#0B1320]'
                         }`}
                       >
                         {PROPERTY_REQUEST_STATUS_LABELS[req.status]}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void onDeletePropertyRequest(req.id)}
-                        aria-label="حذف الطلب"
-                        className="p-1.5 text-stone-400 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+
+                      {!isArchived ? (
+                        <button
+                          type="button"
+                          disabled={processingId === req.id}
+                          onClick={() => void handleQuickArchivePropertyRequest(req)}
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0D3B2E] bg-[#ECF3F0] hover:bg-[#0D3B2E] hover:text-white border border-[#0D3B2E]/20 rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          إتمام وأرشفة
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={processingId === req.id}
+                          onClick={() => void handleRestorePropertyRequest(req)}
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B1320] bg-white hover:bg-[#FAF5EA] border border-[#DDD7C9] rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-[#8A611C]" />
+                          استعادة للنشطة
+                        </button>
+                      )}
+
+                      {confirmDeleteReqId === req.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteReqId(null);
+                              void onDeletePropertyRequest(req.id);
+                            }}
+                            className="px-2.5 py-1.5 text-xs font-bold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                          >
+                            تأكيد الحذف
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteReqId(null)}
+                            className="px-2 py-1.5 text-xs font-medium text-stone-600 hover:text-[#0B1320] cursor-pointer"
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteReqId(req.id)}
+                          aria-label="حذف الطلب"
+                          className="p-2 text-stone-400 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Full Client Data + Desired Specs + Admin Reply Form */}
-                  <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Full Client Data + Desired Specs + Admin Reply Form / Archived Summary */}
+                  <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
                     {/* Column 1: Complete Client Profile & Desired Specs */}
                     <div className="lg:col-span-6 space-y-4">
                       <div>
@@ -551,141 +748,191 @@ export function AdminDashboard({
                       </div>
                     </div>
 
-                    {/* Column 2: Admin Fulfillment & Instant Reply */}
-                    <div className="lg:col-span-6 lg:border-r lg:border-[#E5E0D5] lg:pr-6 space-y-3">
-                      <div className="text-xs font-bold text-[#0B1320]">
-                        الرد على العميل فور التوفير
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            حالة الطلب
-                          </label>
-                          <select
-                            value={currentStatus}
-                            onChange={(e) =>
-                              setStatusDrafts((prev) => ({
-                                ...prev,
-                                [req.id]: e.target.value as PropertyRequestStatus,
-                              }))
-                            }
-                            className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
-                          >
-                            <option value="pending">طلب جديد قيد المراجعة</option>
-                            <option value="searching">جاري توفير العقار</option>
-                            <option value="fulfilled">تم التوفير والرد من الإدارة</option>
-                            <option value="closed">مكتمل / مغلق</option>
-                          </select>
+                    {/* Column 2: Admin Fulfillment (Active) OR Clean Archive Summary (Archived) */}
+                    {isArchived ? (
+                      <div className="lg:col-span-6 lg:border-r lg:border-[#E5E0D5] lg:pr-6 space-y-3">
+                        <div className="text-xs font-bold text-[#0D3B2E] flex items-center gap-1.5">
+                          <Archive className="w-3.5 h-3.5" />
+                          ملخص الطلب المكتمل والمؤرشف
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            إرفاق وحدة من المنصة (اختياري)
-                          </label>
-                          <select
-                            value={currentMatchedId}
-                            onChange={(e) =>
-                              setMatchedListingDrafts((prev) => ({
-                                ...prev,
-                                [req.id]: e.target.value,
-                              }))
-                            }
-                            className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
-                          >
-                            <option value="">بدون إرفاق إعلان محدد</option>
-                            {allListings.map((item) => (
-                              <option key={item.id} value={item.id}>
-                                {item.title} ({formatEgp(item.priceEgp)} ج.م)
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                          رسالة الرد للعميل (تظهر في حسابه فوراً)
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={currentReply}
-                          onChange={(e) =>
-                            setReplyDrafts((prev) => ({ ...prev, [req.id]: e.target.value }))
-                          }
-                          maxLength={1000}
-                          placeholder="اكتب تفاصيل العقار الذي تم توفيره، السعر، العنوان في دماريس، وموعد المعاينة..."
-                          className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E] resize-none"
-                        />
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          disabled={processingId === req.id}
-                          onClick={() => void handleSavePropertyReply(req)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          {processingId === req.id
-                            ? 'جارٍ الحفظ والإرسال...'
-                            : whatsappStatus.verified
-                              ? 'حفظ وإرسال رسالة ترحيب عبر واتساب'
-                              : 'حفظ وتجهيز رسالة ترحيب واتساب'}
-                        </button>
-
-                        <a
-                          href={waDeliveries[req.id]?.whatsappUrl || `https://wa.me/${waNum}?text=${waMsg}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5 text-[#0D3B2E]" />
-                          إرسال الترحيب عبر واتساب
-                        </a>
-
-                        <a
-                          href={`tel:${req.clientPhone}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-700 bg-white border border-[#DDD7C9] hover:bg-stone-50 rounded-lg transition-colors"
-                        >
-                          <Phone className="w-3.5 h-3.5" />
-                          اتصال
-                        </a>
-                      </div>
-
-                      {waDeliveries[req.id] && (
-                        <div className="p-3.5 rounded-xl bg-[#ECF3F0] border border-[#0D3B2E]/20 text-xs text-[#082920] space-y-2.5">
-                          <div className="font-bold">
-                            {waDeliveries[req.id].delivered
-                              ? 'تم إرسال رسالة الترحيب والرد تلقائياً إلى واتساب العميل بنجاح.'
-                              : 'تم الحفظ وتجهيز رسالة الترحيب الاحترافية للعميل:'}
+                        {req.matchedListingTitle && (
+                          <div className="text-xs text-stone-700">
+                            <span className="font-semibold text-[#0B1320]">الوحدة المقترحة: </span>
+                            {req.matchedListingTitle}
                           </div>
-                          {waDeliveries[req.id].messageText && (
-                            <div className="bg-white border border-[#E5E0D5] rounded-lg p-3 text-[11px] text-stone-700 leading-relaxed whitespace-pre-line">
-                              {waDeliveries[req.id].messageText}
+                        )}
+
+                        {req.adminReply ? (
+                          <div className="text-xs text-stone-700 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg p-3 leading-relaxed whitespace-pre-line">
+                            <div className="text-[11px] font-semibold text-stone-500 mb-1">
+                              رد الإدارة المسجل:
                             </div>
-                          )}
-                          {!waDeliveries[req.id].delivered && (
-                            <div className="space-y-1.5">
-                              <a
-                                href={waDeliveries[req.id].whatsappUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                إرسال رسالة الترحيب للعميل عبر واتساب الآن
-                              </a>
-                              {waDeliveries[req.id].hint && (
-                                <p className="text-[11px] text-[#8A611C] leading-relaxed">
-                                  ملاحظة الربط التلقائي: {waDeliveries[req.id].hint}
-                                </p>
-                              )}
-                            </div>
-                          )}
+                            {req.adminReply}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-stone-500">
+                            تم إغلاق الطلب وأرشفته بدون ملاحظات إضافية.
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <a
+                            href={`https://wa.me/${waNum}?text=${waMsg}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 text-[#0D3B2E]" />
+                            تواصل عبر واتساب
+                          </a>
+                          <a
+                            href={`tel:${req.clientPhone}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-700 bg-white border border-[#DDD7C9] hover:bg-stone-50 rounded-lg transition-colors"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            اتصال
+                          </a>
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="lg:col-span-6 lg:border-r lg:border-[#E5E0D5] lg:pr-6 space-y-3">
+                        <div className="text-xs font-bold text-[#0B1320]">
+                          الرد على العميل فور التوفير
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                              حالة الطلب
+                            </label>
+                            <select
+                              value={currentStatus}
+                              onChange={(e) =>
+                                setStatusDrafts((prev) => ({
+                                  ...prev,
+                                  [req.id]: e.target.value as PropertyRequestStatus,
+                                }))
+                              }
+                              className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                            >
+                              <option value="pending">طلب جديد قيد المراجعة</option>
+                              <option value="searching">جاري توفير العقار</option>
+                              <option value="fulfilled">تم التوفير والرد من الإدارة</option>
+                              <option value="closed">مكتمل ومؤرشف (نقل للأرشيف تلقائياً)</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                              إرفاق وحدة من المنصة (اختياري)
+                            </label>
+                            <select
+                              value={currentMatchedId}
+                              onChange={(e) =>
+                                setMatchedListingDrafts((prev) => ({
+                                  ...prev,
+                                  [req.id]: e.target.value,
+                                }))
+                              }
+                              className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                            >
+                              <option value="">بدون إرفاق إعلان محدد</option>
+                              {allListings.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                  {item.title} ({formatEgp(item.priceEgp)} ج.م)
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            رسالة الرد للعميل (تظهر في حسابه فوراً)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={currentReply}
+                            onChange={(e) =>
+                              setReplyDrafts((prev) => ({ ...prev, [req.id]: e.target.value }))
+                            }
+                            maxLength={1000}
+                            placeholder="اكتب تفاصيل العقار الذي تم توفيره، السعر، العنوان في دماريس، وموعد المعاينة..."
+                            className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E] resize-none"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            disabled={processingId === req.id}
+                            onClick={() => void handleSavePropertyReply(req)}
+                            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            {processingId === req.id
+                              ? 'جارٍ الحفظ...'
+                              : currentStatus === 'closed'
+                                ? 'حفظ وأرشفة الطلب وإرسال واتساب'
+                                : whatsappStatus.verified
+                                  ? 'حفظ وإرسال رسالة ترحيب عبر واتساب'
+                                  : 'حفظ وتجهيز رسالة ترحيب واتساب'}
+                          </button>
+
+                          <a
+                            href={waDeliveries[req.id]?.whatsappUrl || `https://wa.me/${waNum}?text=${waMsg}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 text-[#0D3B2E]" />
+                            إرسال الترحيب عبر واتساب
+                          </a>
+
+                          <a
+                            href={`tel:${req.clientPhone}`}
+                            className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-700 bg-white border border-[#DDD7C9] hover:bg-stone-50 rounded-lg transition-colors"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            اتصال
+                          </a>
+                        </div>
+
+                        {waDeliveries[req.id] && (
+                          <div className="p-3.5 rounded-xl bg-[#ECF3F0] border border-[#0D3B2E]/20 text-xs text-[#082920] space-y-2.5">
+                            <div className="font-bold">
+                              {waDeliveries[req.id].delivered
+                                ? 'تم إرسال رسالة الترحيب والرد تلقائياً إلى واتساب العميل بنجاح.'
+                                : 'تم الحفظ وتجهيز رسالة الترحيب الاحترافية للعميل:'}
+                            </div>
+                            {waDeliveries[req.id].messageText && (
+                              <div className="bg-white border border-[#E5E0D5] rounded-lg p-3 text-[11px] text-stone-700 leading-relaxed whitespace-pre-line">
+                                {waDeliveries[req.id].messageText}
+                              </div>
+                            )}
+                            {!waDeliveries[req.id].delivered && (
+                              <div className="space-y-1.5">
+                                <a
+                                  href={waDeliveries[req.id].whatsappUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  إرسال رسالة الترحيب للعميل عبر واتساب الآن
+                                </a>
+                                {waDeliveries[req.id].hint && (
+                                  <p className="text-[11px] text-[#8A611C] leading-relaxed">
+                                    ملاحظة الربط التلقائي: {waDeliveries[req.id].hint}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -693,126 +940,170 @@ export function AdminDashboard({
           )}
         </div>
       ) : tab === 'sub_requests' ? (
-        <div className="bg-white border border-[#E5E0D5] rounded-xl overflow-hidden">
-          {allSubRequests.length === 0 ? (
-            <div className="p-12 text-center text-sm text-stone-500">
-              لا توجد طلبات اشتراك أو تمييز من السماسرة حتى الآن.
-            </div>
-          ) : (
-            <div className="divide-y divide-[#E5E0D5]">
-              {allSubRequests.map((req) => {
-                const hasSafeReceipt =
-                  typeof req.receiptImageUrl === 'string' &&
-                  /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(req.receiptImageUrl);
-                return (
-                  <div
-                    key={req.id}
-                    className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center flex-wrap gap-2 text-xs text-stone-500">
-                        <span className="font-bold text-[#0B1320]">{req.brokerName}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums" dir="ltr">
-                          {req.contactPhone}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {req.paymentMethod === 'vodafone_cash' ? 'كاش (محفظة إلكترونية)' : 'إنستاباي'}
-                        </span>
-                        {req.transferReference && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono text-[#0B1320]">
-                              الرقم / المرجع: {req.transferReference}
+        <div className="space-y-4">
+          <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-full sm:w-fit">
+            <button
+              type="button"
+              onClick={() => setSubReqFilter('pending')}
+              className={`flex-1 sm:flex-none min-h-[38px] px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                subReqFilter === 'pending'
+                  ? 'bg-[#0B1320] text-[#E5C787]'
+                  : 'text-stone-700 hover:text-[#0B1320]'
+              }`}
+            >
+              قيد المراجعة ({pendingSubRequests.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubReqFilter('archived')}
+              className={`flex-1 sm:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                subReqFilter === 'archived'
+                  ? 'bg-[#0B1320] text-[#E5C787]'
+                  : 'text-stone-700 hover:text-[#0B1320]'
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5" />
+              الأرشيف — المكتملة ({archivedSubRequests.length})
+            </button>
+          </div>
+
+          <div className="bg-white border border-[#E5E0D5] rounded-xl overflow-hidden">
+            {visibleSubRequests.length === 0 ? (
+              <div className="p-10 sm:p-12 text-center text-sm text-stone-500">
+                {subReqFilter === 'archived'
+                  ? 'لا توجد طلبات اشتراك أو تمييز مؤرشفة بعد.'
+                  : 'لا توجد طلبات دفع قيد المراجعة حالياً. كل الطلبات المكتملة محفوظة في الأرشيف.'}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E5E0D5]">
+                {visibleSubRequests.map((req) => {
+                  const hasSafeReceipt =
+                    typeof req.receiptImageUrl === 'string' &&
+                    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(req.receiptImageUrl);
+                  return (
+                    <div
+                      key={req.id}
+                      className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center flex-wrap gap-2 text-xs text-stone-500">
+                          <span className="font-bold text-[#0B1320]">{req.brokerName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums" dir="ltr">
+                            {req.contactPhone}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {req.paymentMethod === 'vodafone_cash' ? 'كاش (محفظة إلكترونية)' : 'إنستاباي'}
+                          </span>
+                          {req.transferReference && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono text-[#0B1320]">
+                                الرقم / المرجع: {req.transferReference}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="text-sm font-bold text-[#0D3B2E]">
+                          {getRequestLabelFromSettings(req.requestType, platformSettings)} —{' '}
+                          <span className="tabular-nums">{formatEgp(req.amountEgp)} ج.م</span>
+                        </div>
+
+                        <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-500 tabular-nums">
+                          {formatRequestDateTime(req.createdAt) && (
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="w-3 h-3 text-[#B3873B]" />
+                              <span>تاريخ الطلب: {formatRequestDateTime(req.createdAt)}</span>
                             </span>
-                          </>
+                          )}
+                          {req.status !== 'pending' && formatRequestDateTime(req.updatedAt) && (
+                            <span className="inline-flex items-center gap-1.5 text-[#0D3B2E]">
+                              <Archive className="w-3 h-3" />
+                              <span>تاريخ الأرشفة: {formatRequestDateTime(req.updatedAt)}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {req.targetListingTitle && (
+                          <div className="text-xs text-stone-600">
+                            الإعلان المستهدف: {req.targetListingTitle}
+                          </div>
+                        )}
+
+                        {req.adminNote && req.status !== 'pending' && (
+                          <div className="text-xs text-stone-600">
+                            ملاحظة الإدارة: {req.adminNote}
+                          </div>
+                        )}
+
+                        {hasSafeReceipt && req.receiptImageUrl && (
+                          <div className="pt-1 flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewReceiptUrl(req.receiptImageUrl || null)}
+                              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors cursor-pointer"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5 text-[#8A611C]" />
+                              عرض صورة إيصال الدفع
+                            </button>
+                            <img
+                              src={req.receiptImageUrl}
+                              alt="صورة إيصال التحويل"
+                              onClick={() => setPreviewReceiptUrl(req.receiptImageUrl || null)}
+                              className="w-10 h-10 rounded-md object-cover border border-[#DDD7C9] cursor-pointer hover:opacity-85"
+                            />
+                          </div>
                         )}
                       </div>
 
-                      <div className="text-sm font-bold text-[#0D3B2E]">
-                        {getRequestLabelFromSettings(req.requestType, platformSettings)} —{' '}
-                        <span className="tabular-nums">{formatEgp(req.amountEgp)} ج.م</span>
-                      </div>
-
-                      {formatRequestDateTime(req.createdAt) && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
-                          <Clock className="w-3 h-3 text-[#B3873B]" />
-                          <span>{formatRequestDateTime(req.createdAt)}</span>
-                        </div>
-                      )}
-
-                      {req.targetListingTitle && (
-                        <div className="text-xs text-stone-600">
-                          الإعلان المستهدف: {req.targetListingTitle}
-                        </div>
-                      )}
-
-                      {hasSafeReceipt && req.receiptImageUrl && (
-                        <div className="pt-1 flex items-center gap-3">
+                      {req.status === 'pending' ? (
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                          <input
+                            type="text"
+                            value={notes[req.id] || ''}
+                            onChange={(e) =>
+                              setNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
+                            }
+                            maxLength={200}
+                            placeholder="ملاحظة اختيارية للسمسار"
+                            className="min-h-[38px] px-3 py-1.5 text-xs border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                          />
                           <button
                             type="button"
-                            onClick={() => setPreviewReceiptUrl(req.receiptImageUrl || null)}
-                            className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-[#0B1320] bg-[#FAF5EA] hover:bg-[#F3E7CC] border border-[#DFC793] rounded-lg transition-colors cursor-pointer"
+                            disabled={processingId === req.id}
+                            onClick={() => void handleDecision(req, 'approved')}
+                            className="min-h-[38px] inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap cursor-pointer"
                           >
-                            <ImageIcon className="w-3.5 h-3.5 text-[#8A611C]" />
-                            عرض صورة إيصال الدفع
+                            <Check className="w-3.5 h-3.5" />
+                            اعتماد وأرشفة
                           </button>
-                          <img
-                            src={req.receiptImageUrl}
-                            alt="صورة إيصال التحويل"
-                            onClick={() => setPreviewReceiptUrl(req.receiptImageUrl || null)}
-                            className="w-10 h-10 rounded-md object-cover border border-[#DDD7C9] cursor-pointer hover:opacity-85"
-                          />
+                          <button
+                            type="button"
+                            disabled={processingId === req.id}
+                            onClick={() => void handleDecision(req, 'rejected')}
+                            className="min-h-[38px] inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            رفض وأرشفة
+                          </button>
                         </div>
+                      ) : (
+                        <span
+                          className={`text-xs font-bold whitespace-nowrap ${
+                            req.status === 'approved' ? 'text-[#0D3B2E]' : 'text-red-700'
+                          }`}
+                        >
+                          {req.status === 'approved' ? 'معتمد ومؤرشف' : 'مرفوض ومؤرشف'}
+                        </span>
                       )}
                     </div>
-
-                    {req.status === 'pending' ? (
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                        <input
-                          type="text"
-                          value={notes[req.id] || ''}
-                          onChange={(e) =>
-                            setNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
-                          }
-                          maxLength={200}
-                          placeholder="ملاحظة اختيارية للسمسار"
-                          className="px-3 py-1.5 text-xs border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
-                        />
-                        <button
-                          type="button"
-                          disabled={processingId === req.id}
-                          onClick={() => void handleDecision(req, 'approved')}
-                          className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          اعتماد وتفعيل
-                        </button>
-                        <button
-                          type="button"
-                          disabled={processingId === req.id}
-                          onClick={() => void handleDecision(req, 'rejected')}
-                          className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg whitespace-nowrap cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          رفض
-                        </button>
-                      </div>
-                    ) : (
-                      <span
-                        className={`text-xs font-bold whitespace-nowrap ${
-                          req.status === 'approved' ? 'text-[#0D3B2E]' : 'text-red-700'
-                        }`}
-                      >
-                        {req.status === 'approved' ? 'معتمد ومفعّل' : 'مرفوض'}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         /* Full Listings Control Suite */

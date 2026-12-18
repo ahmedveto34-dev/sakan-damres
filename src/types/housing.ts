@@ -264,7 +264,7 @@ export const PROPERTY_REQUEST_STATUS_LABELS: Record<PropertyRequestStatus, strin
   pending: 'طلب جديد قيد المراجعة',
   searching: 'جاري توفير العقار',
   fulfilled: 'تم التوفير والرد من الإدارة',
-  closed: 'مكتمل / مغلق',
+  closed: 'مكتمل ومؤرشف',
 };
 
 export const HERO_IMAGE = '/src/assets/images/hero_damarees_building_1797102198133.jpg';

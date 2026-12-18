@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Archive,
   CheckCircle2,
   Edit3,
   LogOut,
   MessageCircle,
   Phone,
   Plus,
+  RotateCcw,
   Star,
   Trash2,
 } from 'lucide-react';
@@ -79,6 +81,7 @@ export function BrokerDashboard({
   onRequestPlan,
 }: BrokerDashboardProps) {
   const [activeTab, setActiveTab] = useState<BrokerTab>('listings');
+  const [incomingFilter, setIncomingFilter] = useState<'active' | 'archived'>('active');
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
   const [phone, setPhone] = useState(userProfile?.phone || '');
   const [whatsapp, setWhatsapp] = useState(userProfile?.whatsapp || '');
@@ -387,73 +390,127 @@ export function BrokerDashboard({
       )}
 
       {/* Tab 2: Incoming Student Inquiries */}
-      {activeTab === 'incoming' && (
-        <div className="bg-white border border-[#E5E0D5] rounded-xl overflow-hidden">
-          {incomingInquiries.length === 0 ? (
-            <div className="p-12 text-center text-sm text-slate-500">
-              لا توجد طلبات معاينة واردة حالياً. عندما يطلب طالب معاينة إحدى وحداتك سيظهر هنا فوراً.
-            </div>
-          ) : (
-            <div className="divide-y divide-[#E5E0D5]">
-              {incomingInquiries.map((inq) => (
-                <div
-                  key={inq.id}
-                  className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <span className="font-semibold text-[#0B1320]">{inq.studentName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums" dir="ltr">
-                        {inq.studentPhone}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>الانتقال: {inq.moveInDate}</span>
-                    </div>
-                    <div className="text-sm font-bold text-[#0D3B2E]">{inq.listingTitle}</div>
-                    <p className="text-sm text-slate-600">{inq.message}</p>
-                  </div>
+      {activeTab === 'incoming' && (() => {
+        const activeInquiries = incomingInquiries.filter((i) => i.status !== 'closed');
+        const archivedInquiries = incomingInquiries.filter((i) => i.status === 'closed');
+        const displayedInquiries =
+          incomingFilter === 'archived' ? archivedInquiries : activeInquiries;
 
-                  <div className="flex items-center flex-wrap gap-2 shrink-0">
-                    <a
-                      href={`tel:${inq.studentPhone}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      اتصال
-                    </a>
-                    <a
-                      href={`https://wa.me/${cleanPhoneForWhatsApp(inq.studentPhone)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-[#DDD7C9] hover:bg-slate-50 rounded-lg whitespace-nowrap"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 text-emerald-700" />
-                      واتساب
-                    </a>
-                    {inq.status !== 'closed' ? (
-                      <select
-                        aria-label="حالة الطلب"
-                        value={inq.status}
-                        onChange={(e) =>
-                          void onUpdateInquiryStatus(inq.id, e.target.value as InquiryStatus)
-                        }
-                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-[#DDD7C9] rounded-lg"
-                      >
-                        <option value="new">طلب جديد</option>
-                        <option value="contacted">تم التواصل</option>
-                        <option value="closed">مغلق</option>
-                      </select>
-                    ) : (
-                      <span className="text-xs font-medium text-slate-500 px-2">مغلق</span>
-                    )}
-                  </div>
-                </div>
-              ))}
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-full sm:w-fit">
+              <button
+                type="button"
+                onClick={() => setIncomingFilter('active')}
+                className={`flex-1 sm:flex-none min-h-[38px] px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  incomingFilter === 'active'
+                    ? 'bg-[#0B1320] text-[#E5C787]'
+                    : 'text-stone-700 hover:text-[#0B1320]'
+                }`}
+              >
+                الطلبات النشطة ({activeInquiries.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncomingFilter('archived')}
+                className={`flex-1 sm:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  incomingFilter === 'archived'
+                    ? 'bg-[#0B1320] text-[#E5C787]'
+                    : 'text-stone-700 hover:text-[#0B1320]'
+                }`}
+              >
+                <Archive className="w-3.5 h-3.5" />
+                الأرشيف — المكتملة ({archivedInquiries.length})
+              </button>
             </div>
-          )}
-        </div>
-      )}
+
+            <div className="bg-white border border-[#E5E0D5] rounded-xl overflow-hidden">
+              {displayedInquiries.length === 0 ? (
+                <div className="p-10 sm:p-12 text-center text-sm text-slate-500">
+                  {incomingFilter === 'archived'
+                    ? 'لا توجد طلبات معاينة مؤرشفة بعد.'
+                    : 'لا توجد طلبات معاينة نشطة حالياً. الطلبات المكتملة تُنقل تلقائياً إلى الأرشيف.'}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#E5E0D5]">
+                  {displayedInquiries.map((inq) => (
+                    <div
+                      key={inq.id}
+                      className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center flex-wrap gap-2 text-xs text-slate-500">
+                          <span className="font-semibold text-[#0B1320]">{inq.studentName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums" dir="ltr">
+                            {inq.studentPhone}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>الانتقال: {inq.moveInDate}</span>
+                        </div>
+                        <div className="text-sm font-bold text-[#0D3B2E]">{inq.listingTitle}</div>
+                        <p className="text-sm text-slate-600">{inq.message}</p>
+                      </div>
+
+                      <div className="flex items-center flex-wrap gap-2 shrink-0">
+                        <a
+                          href={`tel:${inq.studentPhone}`}
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          اتصال
+                        </a>
+                        <a
+                          href={`https://wa.me/${cleanPhoneForWhatsApp(inq.studentPhone)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-[#DDD7C9] hover:bg-slate-50 rounded-lg whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-700" />
+                          واتساب
+                        </a>
+                        {inq.status !== 'closed' ? (
+                          <>
+                            <select
+                              aria-label="حالة الطلب"
+                              value={inq.status}
+                              onChange={(e) =>
+                                void onUpdateInquiryStatus(inq.id, e.target.value as InquiryStatus)
+                              }
+                              className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium bg-white border border-[#DDD7C9] rounded-lg"
+                            >
+                              <option value="new">طلب جديد</option>
+                              <option value="contacted">تم التواصل</option>
+                              <option value="closed">مكتمل ومؤرشف</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => void onUpdateInquiryStatus(inq.id, 'closed')}
+                              className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#0D3B2E] bg-[#ECF3F0] hover:bg-[#0D3B2E] hover:text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              إتمام وأرشفة
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void onUpdateInquiryStatus(inq.id, 'contacted')}
+                            className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-stone-700 bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#DDD7C9] rounded-lg whitespace-nowrap cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            استعادة
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Tab 3: Student Sent Inquiries */}
       {activeTab === 'sent' && (

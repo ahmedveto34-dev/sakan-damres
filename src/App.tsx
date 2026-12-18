@@ -636,29 +636,43 @@ export default function App() {
       matchedListingId: string;
       matchedListingTitle: string;
     },
+    options?: { skipWhatsApp?: boolean },
   ): Promise<WhatsAppDeliveryResult | null> => {
     await replyToPropertyRequestAdmin(req.id, payload);
 
     let waResult: WhatsAppDeliveryResult | null = null;
-    try {
-      waResult = await sendWhatsAppAdminReply({
-        clientName: req.clientName,
-        clientWhatsapp: req.clientWhatsapp || req.clientPhone,
-        unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
-        areaLabel: AREA_LABELS[req.preferredArea],
-        statusLabel: PROPERTY_REQUEST_STATUS_LABELS[payload.status],
-        adminReply: payload.adminReply,
-        matchedListingTitle: payload.matchedListingTitle,
-      });
-    } catch {
-      waResult = null;
+    if (!options?.skipWhatsApp) {
+      try {
+        waResult = await sendWhatsAppAdminReply({
+          clientName: req.clientName,
+          clientWhatsapp: req.clientWhatsapp || req.clientPhone,
+          unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
+          areaLabel: AREA_LABELS[req.preferredArea],
+          statusLabel: PROPERTY_REQUEST_STATUS_LABELS[payload.status],
+          adminReply: payload.adminReply,
+          matchedListingTitle: payload.matchedListingTitle,
+        });
+      } catch {
+        waResult = null;
+      }
     }
 
-    showToast(
-      waResult?.delivered
-        ? 'تم الحفظ وإرسال رسالة الترحيب والرد تلقائياً إلى واتساب العميل.'
-        : 'تم الحفظ وتجهيز رسالة الترحيب للعميل عبر واتساب.',
-    );
+    if (payload.status === 'closed') {
+      showToast(
+        waResult?.delivered
+          ? 'تم إتمام الطلب وأرشفته تلقائياً وإرسال التحديث عبر واتساب.'
+          : 'تم اكتمال الطلب وأرشفته تلقائياً في الأرشيف.',
+      );
+    } else if (options?.skipWhatsApp) {
+      showToast('تمت استعادة الطلب إلى قائمة الطلبات النشطة.');
+    } else {
+      showToast(
+        waResult?.delivered
+          ? 'تم الحفظ وإرسال رسالة الترحيب والرد تلقائياً إلى واتساب العميل.'
+          : 'تم الحفظ وتجهيز رسالة الترحيب للعميل عبر واتساب.',
+      );
+    }
+
     await Promise.all([refreshAdminData(), refreshMyPropertyRequests()]);
     return waResult;
   };
