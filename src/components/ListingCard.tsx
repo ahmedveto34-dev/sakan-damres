@@ -65,10 +65,10 @@ export function ListingCard({
             onToggleSave(listing);
           }}
           aria-label={isSaved ? 'إزالة من المحفوظات' : 'حفظ الوحدة'}
-          className={`absolute top-3 left-3 w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D3B2E] ${
+          className={`absolute top-2.5 left-2.5 w-11 h-11 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D3B2E] shadow-xs ${
             isSaved
               ? 'bg-[#0D3B2E] text-[#E5C787]'
-              : 'bg-white/90 text-[#0B1320] hover:bg-white'
+              : 'bg-white/95 text-[#0B1320] hover:bg-white'
           }`}
         >
           <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
@@ -76,9 +76,9 @@ export function ListingCard({
       </div>
 
       {/* Card Body — Zero-Pill Clean Typographic Metadata */}
-      <div className="p-5 flex-1 flex flex-col">
+      <div className="p-4 sm:p-5 flex-1 flex flex-col">
         {/* Quiet 1-line unboxed kicker */}
-        <div className="flex items-center gap-1.5 text-xs text-stone-500 mb-2 truncate">
+        <div className="flex items-center gap-1.5 text-xs text-stone-500 mb-1.5 sm:mb-2 truncate">
           <span className="font-semibold text-[#0D3B2E]">
             {UNIT_TYPE_LABELS[listing.unitType]}
           </span>
@@ -94,13 +94,13 @@ export function ListingCard({
           onClick={() => onSelect(listing)}
           className="text-right cursor-pointer focus-visible:outline-none group/title"
         >
-          <h3 className="font-display text-base font-bold text-[#0B1320] group-hover/title:text-[#0D3B2E] transition-colors line-clamp-2 leading-snug mb-2">
+          <h3 className="font-display text-base sm:text-[1.05rem] font-bold text-[#0B1320] group-hover/title:text-[#0D3B2E] transition-colors line-clamp-2 leading-snug mb-2">
             {listing.title}
           </h3>
         </button>
 
         {/* Address & Distance */}
-        <p className="text-xs text-stone-500 flex items-center gap-1.5 mb-3 truncate">
+        <p className="text-xs text-stone-500 flex items-center gap-1.5 mb-2.5 sm:mb-3 truncate">
           <MapPin className="w-3.5 h-3.5 text-[#B3873B] shrink-0" />
           <span className="truncate">{listing.addressHint}</span>
         </p>
@@ -112,6 +112,8 @@ export function ListingCard({
           <span>{listing.bedsCount} سرير</span>
           <span aria-hidden="true" className="text-stone-300">·</span>
           <span>الدور {listing.floorNumber === 0 ? 'الأرضي' : listing.floorNumber}</span>
+          <span aria-hidden="true" className="text-stone-300">·</span>
+          <span>{listing.distanceMinutes} د للجامعة</span>
           {topAmenities.length > 0 && (
             <>
               <span aria-hidden="true" className="text-stone-300">·</span>
@@ -121,16 +123,16 @@ export function ListingCard({
         </div>
 
         {/* Footer Baseline: Price & Broker */}
-        <div className="mt-auto pt-3.5 border-t border-[#E5E0D5] flex items-end justify-between gap-3">
-          <div>
-            <div className="flex items-baseline gap-1">
-              <span className="font-display text-lg font-extrabold text-[#0B1320] tabular-nums">
+        <div className="mt-auto pt-3.5 border-t border-[#E5E0D5] flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1 flex-wrap">
+              <span className="font-display text-lg sm:text-xl font-extrabold text-[#0B1320] tabular-nums">
                 {formatEgp(listing.priceEgp)}
               </span>
-              <span className="text-xs font-medium text-stone-500">ج.م / شهرياً</span>
+              <span className="text-[11px] sm:text-xs font-medium text-stone-500">ج.م / شهرياً</span>
             </div>
             <div className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
-              <span className="truncate max-w-[140px]">{listing.brokerName}</span>
+              <span className="truncate max-w-[130px] sm:max-w-[150px]">{listing.brokerName}</span>
               {listing.isBrokerVerified && (
                 <CheckCircle2
                   className="w-3.5 h-3.5 text-[#B3873B] shrink-0"
@@ -143,7 +145,7 @@ export function ListingCard({
           <button
             type="button"
             onClick={() => onSelect(listing)}
-            className="px-3.5 py-2 text-xs font-semibold text-[#0D3B2E] bg-[#ECF3F0] hover:bg-[#0D3B2E] hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#0D3B2E] bg-[#ECF3F0] hover:bg-[#0D3B2E] hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             التفاصيل والتواصل
           </button>

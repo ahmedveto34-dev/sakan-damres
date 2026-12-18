@@ -936,43 +936,43 @@ export default function App() {
       </main>
 
       {/* Luxury Midnight Obsidian Footer */}
-      <footer className="bg-[#0B1320] text-slate-300 border-t border-[#C69B4B]/20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <footer className="bg-[#0B1320] text-slate-300 border-t border-[#C69B4B]/20 pb-16 md:pb-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-9 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
           <div>
             <div className="font-display text-base font-extrabold text-white">
               سكن دماريس <span className="text-[#D9B56D]">|</span> Sakan Damarees
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               منصة إسكان الطلاب والعائلات والسماسرة في منطقة دماريس بمحافظة المنيا — مصر.
             </p>
           </div>
 
-          <div className="flex items-center flex-wrap gap-5 text-xs font-medium text-slate-300">
+          <div className="flex items-center flex-wrap gap-x-5 gap-y-2.5 text-xs font-medium text-slate-300">
             <button
               type="button"
               onClick={() => setActiveView('explore')}
-              className="hover:text-[#E5C787] cursor-pointer"
+              className="hover:text-[#E5C787] py-1 cursor-pointer"
             >
               تصفح الوحدات
             </button>
             <button
               type="button"
               onClick={() => setActiveView('request')}
-              className="hover:text-[#E5C787] cursor-pointer"
+              className="hover:text-[#E5C787] py-1 cursor-pointer"
             >
               اطلب سكنك
             </button>
             <button
               type="button"
               onClick={() => setActiveView('pricing')}
-              className="hover:text-[#E5C787] cursor-pointer"
+              className="hover:text-[#E5C787] py-1 cursor-pointer"
             >
               باقات السماسرة
             </button>
             <button
               type="button"
               onClick={() => setActiveView('broker')}
-              className="hover:text-[#E5C787] cursor-pointer"
+              className="hover:text-[#E5C787] py-1 cursor-pointer"
             >
               لوحة السمسار
             </button>
@@ -1026,7 +1026,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-5 z-50 bg-[#0B1320] text-[#E5C787] text-sm font-semibold px-4 py-3 rounded-xl shadow-lg border border-[#C69B4B]/40"
+          className="fixed bottom-18 md:bottom-5 left-4 right-4 sm:left-5 sm:right-auto sm:max-w-md z-50 bg-[#0B1320] text-[#E5C787] text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl shadow-lg border border-[#C69B4B]/40 text-center sm:text-right leading-relaxed"
         >
           {toast}
         </div>

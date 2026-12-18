@@ -115,39 +115,41 @@ export function ListingDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs overflow-y-auto p-4 sm:p-6 flex items-start justify-center"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs p-0 sm:p-6 flex items-end sm:items-center justify-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="listing-detail-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl bg-white rounded-2xl border border-[#E5E0D5] overflow-hidden my-4 sm:my-8 shadow-xl"
+        className="w-full max-w-5xl max-h-[94dvh] sm:max-h-[90dvh] bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E0D5] overflow-hidden shadow-xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Modal Top Strip */}
-        <div className="px-6 py-4 border-b border-[#E5E0D5] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-xs text-slate-500 truncate">
-            <span className="font-semibold text-[#0D3B2E]">
+        {/* Modal Sticky Top Strip */}
+        <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E5E0D5] bg-white flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-slate-500 min-w-0 truncate">
+            <span className="font-semibold text-[#0D3B2E] shrink-0">
               {UNIT_TYPE_LABELS[listing.unitType]}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{GENDER_LABELS[listing.tenantGender]}</span>
+            <span className="shrink-0">{GENDER_LABELS[listing.tenantGender]}</span>
             <span aria-hidden="true">·</span>
-            <span>{AREA_LABELS[listing.area]}</span>
+            <span className="truncate">{AREA_LABELS[listing.area]}</span>
             {listing.isFeatured && (
               <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-amber-700">إعلان مميز</span>
+                <span aria-hidden="true" className="hidden sm:inline">·</span>
+                <span className="hidden sm:inline font-semibold text-amber-700 shrink-0">
+                  إعلان مميز
+                </span>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onToggleSave(listing)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 isSaved
                   ? 'bg-[#0D3B2E] text-white'
                   : 'bg-[#EFECE4] text-slate-700 hover:bg-slate-200'
@@ -160,17 +162,18 @@ export function ListingDetailModal({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="p-2 text-slate-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center text-slate-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Contiguous 2-Column Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* Primary Property Info Column */}
-          <div className="lg:col-span-7 p-6 sm:p-8 lg:border-l border-[#E5E0D5] space-y-6">
+        {/* Scrollable Contiguous 2-Column Content */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-12">
+            {/* Primary Property Info Column */}
+            <div className="lg:col-span-7 p-4 sm:p-6 lg:p-8 lg:border-l border-[#E5E0D5] space-y-5 sm:space-y-6">
             <div className="aspect-[16/10] w-full rounded-xl overflow-hidden bg-[#EFECE4]">
               <SmartImage
                 src={listing.imageUrl}
@@ -403,6 +406,36 @@ export function ListingDetailModal({
                 </form>
               )}
             </div>
+          </div>
+          </div>
+        </div>
+
+        {/* Mobile Quick Contact Bar (Thumb-Zone Ergonomics) */}
+        <div className="lg:hidden shrink-0 border-t border-[#E5E0D5] bg-white px-4 py-3 pb-safe flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="text-[11px] text-stone-500">الإيجار الشهري</div>
+            <div className="font-display text-lg font-extrabold text-[#0B1320] tabular-nums leading-tight">
+              {formatEgp(listing.priceEgp)}{' '}
+              <span className="text-xs font-medium text-stone-500">ج.م</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={`tel:${listing.contactPhone}`}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap"
+            >
+              <Phone className="w-4 h-4" />
+              اتصال
+            </a>
+            <a
+              href={`https://wa.me/${waNumber}?text=${waText}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#0B1320] bg-[#FAF5EA] border border-[#DFC793] hover:bg-[#F3E7CC] rounded-lg whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4 text-emerald-700" />
+              واتساب
+            </a>
           </div>
         </div>
       </div>

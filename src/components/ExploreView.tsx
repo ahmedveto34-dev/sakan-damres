@@ -139,21 +139,21 @@ export function ExploreView({
   };
 
   return (
-    <div className="space-y-16 pb-16">
+    <div className="space-y-10 sm:space-y-14 lg:space-y-16 pb-12 sm:pb-16">
       {/* Section 1: Luxury Architectural 2-Column Hero */}
       <section className="bg-[#0B1320] text-white border-b border-[#C69B4B]/20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-12 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-stretch">
             {/* Hero Copy & Search */}
-            <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-              <div className="space-y-3.5">
+            <div className="lg:col-span-6 flex flex-col justify-center space-y-5 sm:space-y-6">
+              <div className="space-y-2.5 sm:space-y-3.5">
                 <p className="text-xs font-semibold text-[#D9B56D] tracking-wide">
                   دماريس · محافظة المنيا · مصر
                 </p>
-                <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.7rem] font-extrabold text-white leading-[1.22]">
+                <h1 className="font-display text-2xl sm:text-4xl lg:text-[2.65rem] font-extrabold text-white leading-[1.25]">
                   سكنك الجامعي في دماريس بمعايير راقية وتواصل مباشر
                 </h1>
-                <p className="text-base text-slate-300 leading-relaxed max-w-xl">
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
                   منصة عقارية متخصصة لطلاب جامعة المنيا والعائلات في دماريس وكورنيش النيل، مع خدمة طلب سكن بمواصفاتك الخاصة تتولاها إدارة المنصة مباشرة.
                 </p>
               </div>
@@ -172,8 +172,8 @@ export function ExploreView({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="ابحث باسم الشارع، نوع السكن، أو الكلية القريبة..."
-                    className="w-full pr-10 pl-3 py-2.5 text-sm bg-white text-[#0B1320] placeholder:text-stone-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D9B56D]"
+                    placeholder="ابحث باسم الشارع أو نوع السكن..."
+                    className="w-full min-h-[44px] pr-10 pl-3 py-2.5 text-base sm:text-sm bg-white text-[#0B1320] placeholder:text-stone-400 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D9B56D]"
                   />
                 </div>
 
@@ -181,7 +181,7 @@ export function ExploreView({
                   aria-label="اختيار النطاق داخل دماريس"
                   value={area}
                   onChange={(e) => setArea(e.target.value as DamareesArea | 'all')}
-                  className="px-3.5 py-2.5 text-sm bg-white text-[#0B1320] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D9B56D]"
+                  className="min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-white text-[#0B1320] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D9B56D]"
                 >
                   <option value="all">كل نطاقات دماريس</option>
                   {(Object.keys(AREA_LABELS) as DamareesArea[]).map((key) => (
@@ -193,18 +193,18 @@ export function ExploreView({
 
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-sm font-bold text-[#0B1320] bg-[#D9B56D] hover:bg-[#E5C787] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] px-5 py-2.5 text-sm font-bold text-[#0B1320] bg-[#D9B56D] hover:bg-[#E5C787] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   تصفح الوحدات
                 </button>
               </form>
 
               {/* Quick Actions */}
-              <div className="flex items-center flex-wrap gap-x-5 gap-y-2 text-xs text-slate-300">
+              <div className="flex items-center flex-wrap gap-x-4 gap-y-2 text-xs sm:text-sm text-slate-300">
                 <button
                   type="button"
                   onClick={onOpenCustomRequest}
-                  className="font-semibold text-[#E5C787] hover:text-white underline underline-offset-4 cursor-pointer"
+                  className="font-semibold text-[#E5C787] hover:text-white underline underline-offset-4 py-1 cursor-pointer"
                 >
                   لم تجد سكنك؟ اطلب عقاراً بمواصفاتك الآن
                 </button>
@@ -215,7 +215,7 @@ export function ExploreView({
                     setGender('female');
                     scrollToCatalog();
                   }}
-                  className="hover:text-[#E5C787] transition-colors cursor-pointer"
+                  className="hover:text-[#E5C787] py-1 transition-colors cursor-pointer"
                 >
                   سكن طالبات
                 </button>
@@ -226,7 +226,7 @@ export function ExploreView({
                     setGender('male');
                     scrollToCatalog();
                   }}
-                  className="hover:text-[#E5C787] transition-colors cursor-pointer"
+                  className="hover:text-[#E5C787] py-1 transition-colors cursor-pointer"
                 >
                   سكن طلاب شباب
                 </button>
@@ -235,18 +235,18 @@ export function ExploreView({
 
             {/* Hero Architectural Photography */}
             <div className="lg:col-span-6">
-              <div className="relative h-72 sm:h-80 lg:h-full min-h-[340px] rounded-2xl overflow-hidden bg-slate-900 border border-[#C69B4B]/30">
+              <div className="relative h-52 sm:h-72 lg:h-full lg:min-h-[350px] rounded-2xl overflow-hidden bg-slate-900 border border-[#C69B4B]/30">
                 <SmartImage
                   src={HERO_IMAGE}
                   alt="عمارات سكنية حديثة على كورنيش النيل بمنطقة دماريس في المنيا"
                   fallbackTitle="سكن دماريس — المنيا"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0B1320]/90 via-[#0B1320]/45 to-transparent p-5 sm:p-6">
-                  <p className="text-xs font-semibold text-[#E5C787] mb-1">
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0B1320]/90 via-[#0B1320]/45 to-transparent p-4 sm:p-6">
+                  <p className="text-xs font-semibold text-[#E5C787] mb-0.5 sm:mb-1">
                     تغطية كاملة لمحيط جامعة المنيا
                   </p>
-                  <p className="text-sm sm:text-base font-semibold text-white">
+                  <p className="text-xs sm:text-base font-semibold text-white">
                     بوابة دماريس · كورنيش النيل · تقسيم دماريس · شارع الجامعة
                   </p>
                 </div>
@@ -254,31 +254,31 @@ export function ExploreView({
             </div>
           </div>
 
-          {/* Full-Width 4-Column KPI Strip Below Hero Split */}
-          <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 border border-white/10 rounded-xl bg-white/[0.04] divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-white/10 tabular-nums">
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-slate-400 mb-1">الوحدات المتاحة الآن</div>
-              <div className="font-display text-2xl font-extrabold text-white">
+          {/* Full-Width 2x2 (Mobile) / 4-Column (Laptop) KPI Strip */}
+          <div className="mt-7 sm:mt-10 grid grid-cols-2 lg:grid-cols-4 gap-px bg-white/10 border border-white/10 rounded-xl overflow-hidden tabular-nums">
+            <div className="p-3.5 sm:p-5 bg-[#101929]">
+              <div className="text-[11px] sm:text-xs text-slate-400 mb-1">الوحدات المتاحة الآن</div>
+              <div className="font-display text-xl sm:text-2xl font-extrabold text-white">
                 {stats.total} <span className="text-xs font-medium text-slate-400">وحدة</span>
               </div>
             </div>
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-slate-400 mb-1">أسعار شهرية تبدأ من</div>
-              <div className="font-display text-2xl font-extrabold text-[#E5C787]">
+            <div className="p-3.5 sm:p-5 bg-[#101929]">
+              <div className="text-[11px] sm:text-xs text-slate-400 mb-1">أسعار شهرية تبدأ من</div>
+              <div className="font-display text-xl sm:text-2xl font-extrabold text-[#E5C787]">
                 {stats.minPrice > 0 ? formatEgp(stats.minPrice) : '—'}{' '}
                 <span className="text-xs font-medium text-slate-400">ج.م</span>
               </div>
             </div>
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-slate-400 mb-1">متوسط المسافة لبوابة الجامعة</div>
-              <div className="font-display text-2xl font-extrabold text-white">
+            <div className="p-3.5 sm:p-5 bg-[#101929]">
+              <div className="text-[11px] sm:text-xs text-slate-400 mb-1">متوسط المسافة للجامعة</div>
+              <div className="font-display text-xl sm:text-2xl font-extrabold text-white">
                 {stats.avgMinutes || 5}{' '}
                 <span className="text-xs font-medium text-slate-400">دقائق مشياً</span>
               </div>
             </div>
-            <div className="p-4 sm:p-5">
-              <div className="text-xs text-slate-400 mb-1">الإعلانات المميزة والموثّقة</div>
-              <div className="font-display text-2xl font-extrabold text-white">
+            <div className="p-3.5 sm:p-5 bg-[#101929]">
+              <div className="text-[11px] sm:text-xs text-slate-400 mb-1">الإعلانات المميزة</div>
+              <div className="font-display text-xl sm:text-2xl font-extrabold text-white">
                 {stats.featuredCount}{' '}
                 <span className="text-xs font-medium text-slate-400">إعلان مميز</span>
               </div>
@@ -288,22 +288,22 @@ export function ExploreView({
       </section>
 
       {/* Section 2: Filterable Housing Catalog */}
-      <section id="listings-catalog" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+      <section id="listings-catalog" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1320]">
+            <h2 className="font-display text-xl sm:text-3xl font-extrabold text-[#0B1320]">
               الوحدات السكنية المتاحة في دماريس
             </h2>
-            <p className="text-sm text-stone-500 mt-1 tabular-nums">
+            <p className="text-xs sm:text-sm text-stone-500 mt-1 tabular-nums">
               عرض {filteredListings.length} من أصل {listings.length} وحدة متاحة للإيجار
             </p>
           </div>
 
-          <div className="flex items-center flex-wrap gap-2.5">
+          <div className="grid grid-cols-2 sm:flex sm:items-center sm:flex-wrap gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setSavedOnly((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors cursor-pointer ${
+              className={`col-span-2 sm:col-span-1 min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors cursor-pointer ${
                 savedOnly
                   ? 'bg-[#0D3B2E] text-white border-[#0D3B2E]'
                   : 'bg-white text-stone-700 border-[#DDD7C9] hover:bg-[#FAF5EA]'
@@ -317,7 +317,7 @@ export function ExploreView({
               aria-label="الحد الأقصى للإيجار الشهري"
               value={maxPrice}
               onChange={(e) => setMaxPrice(Number(e.target.value))}
-              className="px-3 py-2 text-xs sm:text-sm bg-white border border-[#DDD7C9] rounded-lg text-stone-700 focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+              className="min-h-[42px] sm:min-h-[38px] px-3 py-2 text-sm bg-white border border-[#DDD7C9] rounded-lg text-stone-700 focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
             >
               <option value={0}>كل الميزانيات</option>
               <option value={1500}>حتى 1,500 ج.م</option>
@@ -330,7 +330,7 @@ export function ExploreView({
               aria-label="ترتيب النتائج"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortMode)}
-              className="px-3 py-2 text-xs sm:text-sm bg-white border border-[#DDD7C9] rounded-lg text-stone-700 focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+              className="min-h-[42px] sm:min-h-[38px] px-3 py-2 text-sm bg-white border border-[#DDD7C9] rounded-lg text-stone-700 focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
             >
               <option value="featured">المميزة أولاً</option>
               <option value="price_asc">الأقل سعراً</option>
@@ -341,7 +341,7 @@ export function ExploreView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-700 bg-[#EFECE4] hover:bg-[#E5E0D5] rounded-lg transition-colors cursor-pointer"
+                className="col-span-2 sm:col-span-1 min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-stone-700 bg-[#EFECE4] hover:bg-[#E5E0D5] rounded-lg transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 إعادة ضبط
@@ -351,16 +351,16 @@ export function ExploreView({
         </div>
 
         {/* Interactive Segmented Filters */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 pb-1">
           <div
             role="group"
             aria-label="تصفية حسب نوع الوحدة"
-            className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl overflow-x-auto max-w-full"
+            className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl overflow-x-auto no-scrollbar w-full lg:w-auto"
           >
             <button
               type="button"
               onClick={() => setUnitType('all')}
-              className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[38px] px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 unitType === 'all'
                   ? 'bg-[#0B1320] text-[#E5C787] font-semibold'
                   : 'text-stone-700 hover:text-[#0B1320]'
@@ -373,7 +373,7 @@ export function ExploreView({
                 key={key}
                 type="button"
                 onClick={() => setUnitType(key)}
-                className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-[38px] px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   unitType === key
                     ? 'bg-[#0B1320] text-[#E5C787] font-semibold'
                     : 'text-stone-700 hover:text-[#0B1320]'
@@ -387,12 +387,12 @@ export function ExploreView({
           <div
             role="group"
             aria-label="تصفية حسب فئة السكن"
-            className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-fit overflow-x-auto max-w-full"
+            className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar"
           >
             <button
               type="button"
               onClick={() => setGender('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex-1 sm:flex-none min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 gender === 'all'
                   ? 'bg-white text-[#0B1320] font-semibold shadow-xs'
                   : 'text-stone-700 hover:text-[#0B1320]'
@@ -405,7 +405,7 @@ export function ExploreView({
                 key={key}
                 type="button"
                 onClick={() => setGender(key)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`flex-1 sm:flex-none min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   gender === key
                     ? 'bg-white text-[#0B1320] font-semibold shadow-xs'
                     : 'text-stone-700 hover:text-[#0B1320]'
@@ -419,17 +419,17 @@ export function ExploreView({
 
         {/* Preview Notice if DB is empty */}
         {usingPreviewFallback && !loading && (
-          <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-[#0B1320]">
+          <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-[#0B1320] leading-relaxed">
               تُعرض حالياً 6 نماذج استرشادية لمنطقة دماريس لحين نشر أول إعلان فعلي في قاعدة البيانات.
             </p>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center flex-wrap gap-2 shrink-0">
               {isAdmin && (
                 <button
                   type="button"
                   disabled={seeding}
                   onClick={() => void onSeedSampleListings()}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap cursor-pointer"
                 >
                   {seeding ? 'جارٍ الاعتماد...' : 'اعتماد النماذج في قاعدة البيانات'}
                 </button>
@@ -437,7 +437,7 @@ export function ExploreView({
               <button
                 type="button"
                 onClick={onPublishClick}
-                className="px-3.5 py-1.5 text-xs font-semibold text-[#0B1320] bg-white border border-[#DDD7C9] hover:bg-stone-50 rounded-lg whitespace-nowrap cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#0B1320] bg-white border border-[#DDD7C9] hover:bg-stone-50 rounded-lg whitespace-nowrap cursor-pointer"
               >
                 أضف أول إعلان
               </button>
@@ -447,14 +447,14 @@ export function ExploreView({
 
         {/* Listings Grid */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {[1, 2, 3].map((idx) => (
               <div
                 key={idx}
                 className="bg-white border border-[#E5E0D5] rounded-xl overflow-hidden animate-pulse"
               >
                 <div className="aspect-[4/3] bg-[#EFECE4]" />
-                <div className="p-5 space-y-3">
+                <div className="p-4 sm:p-5 space-y-3">
                   <div className="h-3 bg-[#EFECE4] rounded w-1/2" />
                   <div className="h-5 bg-[#EFECE4] rounded w-5/6" />
                   <div className="h-3 bg-[#F3F1EC] rounded w-2/3" />
@@ -467,33 +467,33 @@ export function ExploreView({
             ))}
           </div>
         ) : filteredListings.length === 0 ? (
-          <div className="bg-white border border-[#E5E0D5] rounded-2xl p-12 text-center">
+          <div className="bg-white border border-[#E5E0D5] rounded-2xl p-8 sm:p-12 text-center">
             <SlidersHorizontal className="w-8 h-8 text-[#B3873B] mx-auto mb-3" />
             <h3 className="font-display text-lg font-bold text-[#0B1320] mb-1">
               لا توجد وحدات مطابقة لخيارات البحث الحالية
             </h3>
-            <p className="text-sm text-stone-500 mb-6">
+            <p className="text-sm text-stone-500 mb-6 max-w-md mx-auto leading-relaxed">
               يمكنك إعادة ضبط الفلاتر، أو إرسال طلب بمواصفاتك الدقيقة لتوفره لك إدارة المنصة مباشرة.
             </p>
-            <div className="flex items-center justify-center flex-wrap gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={resetFilters}
-                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg cursor-pointer"
               >
                 عرض جميع الوحدات
               </button>
               <button
                 type="button"
                 onClick={onOpenCustomRequest}
-                className="px-5 py-2.5 text-sm font-semibold text-[#0B1320] bg-[#FAF5EA] border border-[#DFC793] hover:bg-[#F3E7CC] rounded-lg cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-[#0B1320] bg-[#FAF5EA] border border-[#DFC793] hover:bg-[#F3E7CC] rounded-lg cursor-pointer"
               >
                 اطلب عقاراً بمواصفاتك
               </button>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {filteredListings.map((listing) => (
               <ListingCard
                 key={listing.id}
@@ -509,12 +509,12 @@ export function ExploreView({
 
       {/* Section 3: Luxury Dual-Path Banner (Custom Request + Broker Monetization) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#0D3B2E] text-white rounded-2xl p-8 sm:p-12 border border-[#C69B4B]/30 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 space-y-3">
+        <div className="bg-[#0D3B2E] text-white rounded-2xl p-6 sm:p-10 lg:p-12 border border-[#C69B4B]/30 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+          <div className="lg:col-span-7 space-y-2.5 sm:space-y-3">
             <p className="text-xs font-semibold text-[#E5C787] tracking-wide">
               خدمة التوفير الخاص وحلول السماسرة في دماريس
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold leading-snug">
+            <h2 className="font-display text-xl sm:text-3xl font-extrabold leading-snug">
               تبحث عن سكن بمواصفات خاصة أو تملك وحدات ترغب بتأجيرها؟
             </h2>
             <p className="text-sm sm:text-base text-emerald-100/85 leading-relaxed max-w-2xl">
@@ -525,7 +525,7 @@ export function ExploreView({
             <button
               type="button"
               onClick={onOpenCustomRequest}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-[#0B1320] bg-[#D9B56D] hover:bg-[#E5C787] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-[#0B1320] bg-[#D9B56D] hover:bg-[#E5C787] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               اطلب عقاراً بمواصفاتك
               <ArrowUpLeft className="w-4 h-4" />
@@ -533,7 +533,7 @@ export function ExploreView({
             <button
               type="button"
               onClick={onOpenPricing}
-              className="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-white/10 hover:bg-white/15 border border-white/20 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[46px] inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-white/10 hover:bg-white/15 border border-white/20 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               باقات السماسرة
             </button>

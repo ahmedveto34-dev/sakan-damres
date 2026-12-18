@@ -260,22 +260,22 @@ export function AdminDashboard({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E0D5]">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-[#E5E0D5]">
         <div>
           <div className="text-xs font-semibold text-[#8A611C] mb-1">
             لوحة صاحب المنصة · إدارة الطلبات والإعلانات وإعدادات الباقات
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1320]">
+          <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#0B1320]">
             إدارة منصة سكن دماريس
           </h1>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2.5 shrink-0">
+        <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onOpenNewListing}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             إضافة إعلان جديد
@@ -284,7 +284,7 @@ export function AdminDashboard({
             type="button"
             onClick={() => void onSeedSampleListings()}
             disabled={seeding}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B1320] bg-white border border-[#DDD7C9] hover:bg-[#FAF5EA] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B1320] bg-white border border-[#DDD7C9] hover:bg-[#FAF5EA] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Database className="w-4 h-4 text-[#0D3B2E]" />
             {seeding ? 'جارٍ النشر...' : 'نشر 6 وحدات نموذجية'}
@@ -293,29 +293,29 @@ export function AdminDashboard({
       </div>
 
       {/* Platform KPIs Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-[#E5E0D5] rounded-xl divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[#E5E0D5] tabular-nums">
-        <div className="p-5">
-          <div className="text-xs text-stone-500 mb-1">إجمالي الإيرادات المؤكدة</div>
-          <div className="font-display text-2xl font-extrabold text-[#0D3B2E]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#E5E0D5] border border-[#E5E0D5] rounded-xl overflow-hidden tabular-nums">
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-stone-500 mb-1">إجمالي الإيرادات المؤكدة</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0D3B2E]">
             {formatEgp(confirmedRevenue)}{' '}
             <span className="text-xs font-medium text-stone-500">ج.م</span>
           </div>
         </div>
-        <div className="p-5">
-          <div className="text-xs text-stone-500 mb-1">طلبات عقار مفتوحة</div>
-          <div className="font-display text-2xl font-extrabold text-[#9A7028]">
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-stone-500 mb-1">طلبات عقار مفتوحة</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#9A7028]">
             {openPropReqCount}
           </div>
         </div>
-        <div className="p-5">
-          <div className="text-xs text-stone-500 mb-1">طلبات دفع قيد المراجعة</div>
-          <div className="font-display text-2xl font-extrabold text-[#0B1320]">
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-stone-500 mb-1">طلبات دفع قيد المراجعة</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1320]">
             {pendingSubCount}
           </div>
         </div>
-        <div className="p-5">
-          <div className="text-xs text-stone-500 mb-1">الوحدات / المميزة</div>
-          <div className="font-display text-2xl font-extrabold text-[#0B1320]">
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-stone-500 mb-1">الوحدات / المميزة</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1320]">
             {allListings.length}{' '}
             <span className="text-xs font-medium text-stone-500">
               ({featuredCount} مميز{pausedListingsCount > 0 ? ` · ${pausedListingsCount} موقوف` : ''})
@@ -325,7 +325,7 @@ export function AdminDashboard({
       </div>
 
       {/* Segmented Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-fit overflow-x-auto max-w-full">
+      <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setTab('property_requests')}

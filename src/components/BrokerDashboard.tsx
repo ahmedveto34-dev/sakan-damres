@@ -143,22 +143,22 @@ export function BrokerDashboard({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8">
       {/* Top Workspace Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E0D5]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-[#E5E0D5]">
         <div>
           <div className="text-xs font-medium text-slate-500 mb-1">
             لوحة التحكم — {PLAN_LABELS[userProfile.subscriptionPlan]}
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1320] flex items-center gap-2">
+          <h1 className="font-display text-xl sm:text-3xl font-extrabold text-[#0B1320] flex items-center gap-2">
             <span>مرحباً، {userProfile.displayName}</span>
             {userProfile.isVerifiedBroker && (
-              <CheckCircle2 className="w-5 h-5 text-[#0D3B2E]" aria-label="سمسار موثّق" />
+              <CheckCircle2 className="w-5 h-5 text-[#0D3B2E] shrink-0" aria-label="سمسار موثّق" />
             )}
           </h1>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center flex-wrap gap-2.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={onOpenNewListing}
@@ -170,7 +170,7 @@ export function BrokerDashboard({
                   ? 'وصلت للحد الأقصى لباقتك الحالية'
                   : 'نشر إعلان جديد'
             }
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             نشر وحدة جديدة
@@ -178,7 +178,7 @@ export function BrokerDashboard({
           <button
             type="button"
             onClick={onSignOut}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:text-[#0B1320] bg-white border border-[#E5E0D5] hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-sm font-medium text-slate-600 hover:text-[#0B1320] bg-white border border-[#E5E0D5] hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             خروج
@@ -187,21 +187,21 @@ export function BrokerDashboard({
       </div>
 
       {!settings.allowBrokerPublishing && (
-        <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-5 py-3.5 text-sm text-[#8A611C]">
+        <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-4 sm:px-5 py-3.5 text-xs sm:text-sm text-[#8A611C] leading-relaxed">
           النشر الجديد للإعلانات متوقف مؤقتاً من إعدادات إدارة المنصة. يمكنك الاستمرار في تعديل وحداتك الحالية أو متابعة طلبات المعاينة.
         </div>
       )}
 
       {/* Quota Warning Banner if limit reached */}
       {reachedQuota && settings.proEnabled && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-sm text-amber-900">
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
             وصلت إلى الحد الأقصى لباقتك الحالية ({userProfile.maxListings} وحدات). قم بالترقية إلى {settings.proPlanName} لنشر حتى {settings.proMaxListings} وحدة والحصول على {settings.proFeaturedCredits} إعلانات مميزة.
           </p>
           <button
             type="button"
             onClick={() => onRequestPlan('plan_pro')}
-            className="px-4 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
           >
             ترقية الباقة الآن
           </button>
@@ -209,28 +209,28 @@ export function BrokerDashboard({
       )}
 
       {/* Flat Architectural KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-[#E5E0D5] rounded-xl divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[#E5E0D5] tabular-nums">
-        <div className="p-5">
-          <div className="text-xs text-slate-500 mb-1">الوحدات المنشورة</div>
-          <div className="font-display text-2xl font-extrabold text-[#0B1320]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#E5E0D5] border border-[#E5E0D5] rounded-xl overflow-hidden tabular-nums">
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-slate-500 mb-1">الوحدات المنشورة</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1320]">
             {brokerListings.length}{' '}
             <span className="text-sm font-normal text-slate-400">/ {userProfile.maxListings}</span>
           </div>
         </div>
-        <div className="p-5">
-          <div className="text-xs text-slate-500 mb-1">المتاحة حالياً</div>
-          <div className="font-display text-2xl font-extrabold text-[#0D3B2E]">{activeCount}</div>
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-slate-500 mb-1">المتاحة حالياً</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0D3B2E]">{activeCount}</div>
         </div>
-        <div className="p-5">
-          <div className="text-xs text-slate-500 mb-1">طلبات معاينة جديدة</div>
-          <div className="font-display text-2xl font-extrabold text-[#0B1320]">
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-slate-500 mb-1">طلبات معاينة جديدة</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1320]">
             {newInquiriesCount}
           </div>
         </div>
-        <div className="p-5">
-          <div className="text-xs text-slate-500 mb-1">الباقة الحالية</div>
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="text-[11px] sm:text-xs text-slate-500 mb-1">الباقة الحالية</div>
           <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-lg font-bold text-[#0B1320] truncate">
+            <span className="font-display text-base sm:text-lg font-bold text-[#0B1320] truncate">
               {PLAN_LABELS[userProfile.subscriptionPlan]}
             </span>
             {userProfile.subscriptionPlan === 'free' && (
@@ -247,7 +247,7 @@ export function BrokerDashboard({
       </div>
 
       {/* Segmented Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-fit overflow-x-auto max-w-full">
+      <div className="flex items-center gap-1 p-1 bg-[#EFECE4] rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
         {(
           [
             { id: 'listings', label: `وحداتي (${brokerListings.length})` },

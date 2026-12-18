@@ -150,31 +150,31 @@ export function ListingFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs overflow-y-auto p-4 sm:p-6 flex items-start justify-center"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs p-0 sm:p-6 flex items-end sm:items-center justify-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="listing-form-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl bg-white rounded-2xl border border-[#E5E0D5] my-4 sm:my-8 overflow-hidden shadow-xl"
+        className="w-full max-w-3xl max-h-[94dvh] sm:max-h-[90dvh] bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E0D5] overflow-hidden shadow-xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[#E5E0D5] flex items-center justify-between">
-          <h2 id="listing-form-title" className="font-display text-lg font-bold text-[#0B1320]">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E0D5] bg-white flex items-center justify-between gap-3">
+          <h2 id="listing-form-title" className="font-display text-base sm:text-lg font-bold text-[#0B1320]">
             {initialListing ? 'تعديل بيانات الوحدة السكنية' : 'نشر إعلان سكن جديد في دماريس'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="p-2 text-slate-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg cursor-pointer"
+            className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center text-slate-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 pb-safe space-y-5">
           {/* Basic Details */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">

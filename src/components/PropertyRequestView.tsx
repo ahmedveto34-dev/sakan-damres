@@ -163,25 +163,48 @@ export function PropertyRequestView({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 lg:py-14 space-y-6 sm:space-y-10">
       {/* Executive Header */}
-      <div className="bg-[#0B1320] text-white rounded-2xl p-8 sm:p-10 border border-[#C69B4B]/25">
-        <p className="text-xs font-semibold text-[#D9B56D] tracking-wide mb-2">
-          خدمة التوفير الخاص · سكن دماريس
-        </p>
-        <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold leading-tight mb-3 max-w-3xl">
-          اطلب عقارك بمواصفاتك الدقيقة ودع إدارة المنصة توفره لك
-        </h1>
-        <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-          إذا لم تجد الوحدة المطابقة لاحتياجك بين الإعلانات الحالية، سجّل بياناتك الكاملة ومواصفات السكن المطلوب في دماريس، وسيتولى فريق الإدارة البحث والتواصل مع السماسرة المعتمدين والرد عليك فور التوفير.
-        </p>
+      <div className="bg-[#0B1320] text-white rounded-2xl p-5 sm:p-8 lg:p-10 border border-[#C69B4B]/25 space-y-5">
+        <div>
+          <p className="text-xs font-semibold text-[#D9B56D] tracking-wide mb-2">
+            خدمة التوفير الخاص · سكن دماريس
+          </p>
+          <h1 className="font-display text-xl sm:text-3xl lg:text-4xl font-extrabold leading-tight mb-2.5 max-w-3xl">
+            اطلب عقارك بمواصفاتك الدقيقة ودع إدارة المنصة توفره لك
+          </h1>
+          <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+            إذا لم تجد الوحدة المطابقة لاحتياجك بين الإعلانات الحالية، سجّل بياناتك ومواصفات السكن المطلوب في دماريس، وسيتولى فريق الإدارة البحث والتواصل مع السماسرة المعتمدين والرد عليك فوراً.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-white/10 border border-white/10 rounded-xl overflow-hidden">
+          <div className="bg-[#101929] px-4 py-3">
+            <div className="text-xs font-bold text-[#E5C787]">1. سجّل مواصفاتك</div>
+            <p className="text-xs text-slate-300 mt-0.5">
+              بدون تسجيل دخول — يكفي الاسم ورقم الواتساب والميزانية.
+            </p>
+          </div>
+          <div className="bg-[#101929] px-4 py-3">
+            <div className="text-xs font-bold text-[#E5C787]">2. نبحث لك في دماريس</div>
+            <p className="text-xs text-slate-300 mt-0.5">
+              تراجع الإدارة طلبك وتنسّق مع السماسرة الموثّقين.
+            </p>
+          </div>
+          <div className="bg-[#101929] px-4 py-3">
+            <div className="text-xs font-bold text-[#E5C787]">3. رد مباشر على واتساب</div>
+            <p className="text-xs text-slate-300 mt-0.5">
+              تصلك تفاصيل الوحدة الأنسب وتحديد موعد المعاينة فوراً.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
         {/* Request Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 bg-white border border-[#E5E0D5] rounded-2xl p-6 sm:p-8 space-y-6"
+          className="lg:col-span-7 bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-8 space-y-6"
         >
           {/* Group 1: Full Client Information */}
           <div className="space-y-4">

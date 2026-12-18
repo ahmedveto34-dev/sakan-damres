@@ -193,31 +193,31 @@ export function UpgradeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs overflow-y-auto p-4 sm:p-6 flex items-center justify-center"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs p-0 sm:p-6 flex items-end sm:items-center justify-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="upgrade-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-2xl border border-[#E5E0D5] overflow-hidden shadow-xl my-auto"
+        className="w-full max-w-lg max-h-[94dvh] sm:max-h-[90dvh] bg-white rounded-t-2xl sm:rounded-2xl border border-[#E5E0D5] overflow-hidden shadow-xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[#E5E0D5] flex items-center justify-between">
-          <h2 id="upgrade-modal-title" className="font-display text-lg font-bold text-[#0B1320]">
+        <div className="shrink-0 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#E5E0D5] bg-white flex items-center justify-between gap-3">
+          <h2 id="upgrade-modal-title" className="font-display text-base sm:text-lg font-bold text-[#0B1320]">
             تأكيد طلب الترقية والدفع
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="p-2 text-slate-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg cursor-pointer"
+            className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center text-slate-500 hover:text-[#0B1320] hover:bg-[#EFECE4] rounded-lg cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 max-h-[82vh] overflow-y-auto">
+        <div className="flex-1 p-4 sm:p-6 overflow-y-auto pb-safe">
           {done ? (
             <div className="text-center py-4 space-y-4">
               <div className="w-12 h-12 rounded-xl bg-[#ECF3F0] text-[#0D3B2E] flex items-center justify-center mx-auto">

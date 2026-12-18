@@ -111,16 +111,16 @@ export function PricingView({
   ];
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-14">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16 space-y-10 sm:space-y-14">
       {/* Header */}
       <div className="max-w-3xl">
         <div className="text-xs font-semibold text-[#8A611C] mb-2">
           حلول السماسرة وأصحاب العقارات في دماريس — المنيا
         </div>
-        <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#0B1320] leading-tight mb-4">
+        <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#0B1320] leading-tight mb-3 sm:mb-4">
           باقات واضحة لمضاعفة حجوزات وحداتك السكنية طوال العام الدراسي
         </h1>
-        <p className="text-base text-stone-600 leading-relaxed">
+        <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
           اختر الباقة المناسبة لحجم وحداتك في دماريس، أو ميّز إعلاناً واحداً فقط ليظهر في الصدارة أمام آلاف طلاب جامعة المنيا الباحثين عن سكن.
           {isSignedIn && (
             <span className="text-[#0B1320] font-semibold">
@@ -133,14 +133,14 @@ export function PricingView({
 
       {/* Tier Cards */}
       <div
-        className={`grid grid-cols-1 gap-6 items-stretch ${
+        className={`grid grid-cols-1 gap-5 sm:gap-6 items-stretch ${
           plans.length === 3 ? 'lg:grid-cols-3' : plans.length === 2 ? 'lg:grid-cols-2' : ''
         }`}
       >
         {plans.map((plan) => (
           <div
             key={plan.id}
-            className={`rounded-2xl p-7 flex flex-col justify-between ${
+            className={`rounded-2xl p-5 sm:p-7 flex flex-col justify-between ${
               plan.highlight
                 ? 'bg-[#0B1320] text-white border-2 border-[#C69B4B] shadow-md'
                 : 'bg-white text-[#0B1320] border border-[#E5E0D5]'
@@ -243,7 +243,7 @@ export function PricingView({
           <button
             type="button"
             onClick={() => onSelectPlan('featured_boost')}
-            className="px-6 py-3 text-sm font-bold text-white bg-[#0B1320] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="w-full md:w-auto min-h-[46px] px-6 py-3 text-sm font-bold text-white bg-[#0B1320] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             طلب تمييز إعلان ({formatEgp(settings.featuredBoostPriceEgp)} ج.م)
           </button>
