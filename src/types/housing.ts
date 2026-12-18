@@ -53,6 +53,7 @@ export interface HousingListing {
   floorNumber: number;
   amenities: AmenityKey[];
   imageUrl: string;
+  galleryImages?: string[];
   brokerName: string;
   brokerOffice: string;
   contactPhone: string;
@@ -477,3 +478,22 @@ export function formatRequestDateTime(
     return date.toLocaleString('ar-EG');
   }
 }
+
+export function getListingAllImages(
+  listing: Pick<HousingListing, 'imageUrl' | 'galleryImages'>,
+): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  const add = (url?: string) => {
+    const trimmed = (url || '').trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    result.push(trimmed);
+  };
+  add(listing.imageUrl);
+  if (Array.isArray(listing.galleryImages)) {
+    listing.galleryImages.forEach(add);
+  }
+  return result;
+}
+

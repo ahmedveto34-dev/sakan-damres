@@ -6,17 +6,20 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
   writeBatch,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import {
   ADMIN_BOOTSTRAP_EMAIL,
   DEFAULT_PLATFORM_SETTINGS,
   INITIAL_DAMAREES_TEMPLATES,
+  LISTING_IMAGE_PRESETS,
   PHONE_REGEX,
   getRequestPriceFromSettings,
   sanitizeStr,
@@ -39,6 +42,7 @@ import {
   type UserProfile,
 } from '../types/housing';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { isSafeListingImageValue } from './imageUpload';
 
 const VALID_AMENITIES: AmenityKey[] = [
   'wifi',
@@ -60,6 +64,29 @@ function clampInt(val: number, min: number, max: number): number {
 function sanitizeAmenities(list: AmenityKey[]): AmenityKey[] {
   const allowed = new Set<AmenityKey>(VALID_AMENITIES);
   return Array.from(new Set(list.filter((a) => allowed.has(a)))).slice(0, 10);
+}
+
+function sanitizeListingImageUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (isSafeListingImageValue(trimmed)) {
+    return trimmed;
+  }
+  return LISTING_IMAGE_PRESETS[0].url;
+}
+
+function sanitizeGalleryImages(coverUrl: string, rawGallery?: string[]): string[] {
+  if (!Array.isArray(rawGallery)) return [];
+  const seen = new Set<string>([coverUrl]);
+  const clean: string[] = [];
+  for (const item of rawGallery) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed) || !isSafeListingImageValue(trimmed)) continue;
+    seen.add(trimmed);
+    clean.push(trimmed);
+    if (clean.length >= 5) break;
+  }
+  return clean;
 }
 
 export async function checkIsAdmin(user: User | null): Promise<boolean> {
@@ -236,6 +263,31 @@ export async function fetchAvailableListings(maxCount = 60): Promise<HousingList
   }
 }
 
+export function subscribeAvailableListings(
+  onUpdate: (listings: HousingListing[]) => void,
+  onError?: () => void,
+  maxCount = 60,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'listings'),
+    where('status', '==', 'available'),
+    limit(maxCount),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<HousingListing, 'id'>),
+      }));
+      onUpdate(items);
+    },
+    () => {
+      onError?.();
+    },
+  );
+}
+
 export async function fetchBrokerListings(uid: string): Promise<HousingListing[]> {
   const path = 'listings';
   try {
@@ -278,6 +330,7 @@ export interface ListingFormPayload {
   floorNumber: number;
   amenities: AmenityKey[];
   imageUrl: string;
+  galleryImages?: string[];
   brokerName: string;
   brokerOffice: string;
   contactPhone: string;
@@ -298,6 +351,8 @@ export async function createListing(
   const ref = doc(collection(db, 'listings'));
   const path = `listings/${ref.id}`;
   const adminMode = Boolean(options?.isAdminOverride);
+  const safeCoverImage = sanitizeListingImageUrl(payload.imageUrl);
+  const safeGallery = sanitizeGalleryImages(safeCoverImage, payload.galleryImages);
   try {
     await setDoc(ref, {
       ownerId,
@@ -313,7 +368,8 @@ export async function createListing(
       bedsCount: clampInt(payload.bedsCount, 1, 16),
       floorNumber: clampInt(payload.floorNumber, 0, 20),
       amenities: sanitizeAmenities(payload.amenities),
-      imageUrl: sanitizeStr(payload.imageUrl, 300),
+      imageUrl: safeCoverImage,
+      galleryImages: safeGallery,
       brokerName: sanitizeStr(payload.brokerName, 80),
       brokerOffice: sanitizeStr(payload.brokerOffice, 80),
       contactPhone: sanitizeStr(payload.contactPhone, 20),
@@ -366,8 +422,14 @@ export async function updateListing(
       cleanUpdates.floorNumber = clampInt(payload.floorNumber, 0, 20);
     if (payload.amenities !== undefined)
       cleanUpdates.amenities = sanitizeAmenities(payload.amenities);
-    if (payload.imageUrl !== undefined)
-      cleanUpdates.imageUrl = sanitizeStr(payload.imageUrl, 300);
+    if (payload.imageUrl !== undefined) {
+      cleanUpdates.imageUrl = sanitizeListingImageUrl(payload.imageUrl);
+    }
+    if (payload.galleryImages !== undefined) {
+      const coverForDedup =
+        typeof cleanUpdates.imageUrl === 'string' ? cleanUpdates.imageUrl : '';
+      cleanUpdates.galleryImages = sanitizeGalleryImages(coverForDedup, payload.galleryImages);
+    }
     if (payload.brokerName !== undefined)
       cleanUpdates.brokerName = sanitizeStr(payload.brokerName, 80);
     if (payload.brokerOffice !== undefined)
@@ -535,6 +597,20 @@ export async function fetchStudentInquiries(studentId: string): Promise<BookingI
   }
 }
 
+export async function fetchAllInquiriesAdmin(): Promise<BookingInquiry[]> {
+  const path = 'inquiries';
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<BookingInquiry, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function updateInquiryStatus(
   inquiryId: string,
   status: InquiryStatus,
@@ -547,6 +623,15 @@ export async function updateInquiryStatus(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteInquiryAdmin(inquiryId: string): Promise<void> {
+  const path = `inquiries/${inquiryId}`;
+  try {
+    await deleteDoc(doc(db, 'inquiries', inquiryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -704,14 +789,23 @@ export async function toggleUserFavorite(
   }
 }
 
-export async function seedInitialDamareesListings(adminUid: string): Promise<number> {
+export async function seedInitialDamareesListings(
+  adminUid: string,
+  adminPhone = DEFAULT_PLATFORM_SETTINGS.paymentReceiverPhone,
+): Promise<number> {
   const path = 'listings';
+  const safePhone = PHONE_REGEX.test(adminPhone.trim())
+    ? adminPhone.trim()
+    : DEFAULT_PLATFORM_SETTINGS.paymentReceiverPhone;
   try {
     const batch = writeBatch(db);
     INITIAL_DAMAREES_TEMPLATES.forEach((tpl) => {
       const ref = doc(collection(db, 'listings'));
       batch.set(ref, {
         ...tpl,
+        brokerName: 'إدارة سكن دماريس',
+        brokerOffice: 'الإدارة المركزية',
+        contactPhone: safePhone,
         ownerId: adminUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

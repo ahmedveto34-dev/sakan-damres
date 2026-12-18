@@ -30,6 +30,7 @@ import type { PropertyRequestPayload } from '../lib/housingService';
 import type { WhatsAppDeliveryResult } from '../lib/whatsappService';
 
 interface PropertyRequestViewProps {
+  adminContactPhone: string;
   isSignedIn: boolean;
   userProfile: UserProfile | null;
   myRequests: PropertyRequest[];
@@ -44,6 +45,7 @@ interface PropertyRequestViewProps {
 const ALL_AMENITIES = Object.keys(AMENITY_LABELS) as AmenityKey[];
 
 export function PropertyRequestView({
+  adminContactPhone,
   isSignedIn,
   userProfile,
   myRequests,
@@ -174,7 +176,7 @@ export function PropertyRequestView({
             اطلب عقارك بمواصفاتك الدقيقة ودع إدارة المنصة توفره لك
           </h1>
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-            إذا لم تجد الوحدة المطابقة لاحتياجك بين الإعلانات الحالية، سجّل بياناتك ومواصفات السكن المطلوب في دماريس، وسيتولى فريق الإدارة البحث والتواصل مع السماسرة المعتمدين والرد عليك فوراً.
+            إذا لم تجد الوحدة المطابقة لاحتياجك بين الوحدات الحالية، سجّل بياناتك ومواصفات السكن المطلوب في دماريس، وسيتولى فريق إدارة المنصة البحث وتوفير أنسب الخيارات والرد عليك فوراً.
           </p>
         </div>
 
@@ -188,7 +190,7 @@ export function PropertyRequestView({
           <div className="bg-[#101929] px-4 py-3">
             <div className="text-xs font-bold text-[#E5C787]">2. نبحث لك في دماريس</div>
             <p className="text-xs text-slate-300 mt-0.5">
-              تراجع الإدارة طلبك وتنسّق مع السماسرة الموثّقين.
+              تراجع إدارة المنصة طلبك وتجهّز لك أنسب الوحدات المتاحة.
             </p>
           </div>
           <div className="bg-[#101929] px-4 py-3">
@@ -481,7 +483,7 @@ export function PropertyRequestView({
 
               {welcomeDelivery && !welcomeDelivery.delivered && (
                 <a
-                  href={`https://wa.me/${cleanPhoneForWhatsApp(PAYMENT_RECEIVER_PHONE)}?text=${encodeURIComponent(lastSubmittedSummary)}`}
+                  href={`https://wa.me/${cleanPhoneForWhatsApp(adminContactPhone || PAYMENT_RECEIVER_PHONE)}?text=${encodeURIComponent(lastSubmittedSummary)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg transition-colors"

@@ -1,10 +1,11 @@
-import { Bookmark, CheckCircle2, MapPin } from 'lucide-react';
+import { Bookmark, Camera, CheckCircle2, MapPin } from 'lucide-react';
 import {
   AMENITY_LABELS,
   AREA_LABELS,
   GENDER_LABELS,
   UNIT_TYPE_LABELS,
   formatEgp,
+  getListingAllImages,
   type HousingListing,
 } from '../types/housing';
 import { SmartImage } from './SmartImage';
@@ -23,6 +24,7 @@ export function ListingCard({
   onToggleSave,
 }: ListingCardProps) {
   const topAmenities = listing.amenities.slice(0, 2).map((a) => AMENITY_LABELS[a]);
+  const totalImages = getListingAllImages(listing).length;
 
   return (
     <article
@@ -46,6 +48,12 @@ export function ListingCard({
             fallbackTitle={listing.title}
             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
+          {totalImages > 1 && (
+            <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#0B1320]/75 text-white text-[11px] font-semibold tabular-nums backdrop-blur-xs">
+              <Camera className="w-3 h-3 text-[#E5C787]" />
+              {totalImages} صور
+            </span>
+          )}
           {listing.isFeatured && (
             <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0B1320]/85 via-[#0B1320]/40 to-transparent flex items-end justify-between px-4 pb-2.5">
               <span className="text-xs font-bold text-[#E5C787] tracking-wide">
@@ -132,11 +140,11 @@ export function ListingCard({
               <span className="text-[11px] sm:text-xs font-medium text-stone-500">ج.م / شهرياً</span>
             </div>
             <div className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
-              <span className="truncate max-w-[130px] sm:max-w-[150px]">{listing.brokerName}</span>
+              <span className="truncate max-w-[140px] sm:max-w-[160px]">إدارة سكن دماريس</span>
               {listing.isBrokerVerified && (
                 <CheckCircle2
                   className="w-3.5 h-3.5 text-[#B3873B] shrink-0"
-                  aria-label="سمسار موثّق"
+                  aria-label="وحدة موثّقة من الإدارة"
                 />
               )}
             </div>

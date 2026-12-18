@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpLeft, Bookmark, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpLeft, Bookmark, MessageCircle, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import {
   AREA_LABELS,
   GENDER_LABELS,
   HERO_IMAGE,
   UNIT_TYPE_LABELS,
+  cleanPhoneForWhatsApp,
   formatEgp,
   type DamareesArea,
   type HousingListing,
@@ -16,17 +17,15 @@ import { SmartImage } from './SmartImage';
 
 interface ExploreViewProps {
   listings: HousingListing[];
+  adminContactPhone: string;
   maxFeaturedOnHome?: number;
-  usingPreviewFallback: boolean;
   loading: boolean;
   isAdmin: boolean;
   seeding: boolean;
   favoriteIds: Set<string>;
   onSelectListing: (listing: HousingListing) => void;
   onToggleSave: (listing: HousingListing) => void;
-  onOpenPricing: () => void;
   onOpenCustomRequest: () => void;
-  onPublishClick: () => void;
   onSeedSampleListings: () => Promise<void>;
 }
 
@@ -34,17 +33,15 @@ type SortMode = 'featured' | 'price_asc' | 'distance_asc';
 
 export function ExploreView({
   listings,
+  adminContactPhone,
   maxFeaturedOnHome = 6,
-  usingPreviewFallback,
   loading,
   isAdmin,
   seeding,
   favoriteIds,
   onSelectListing,
   onToggleSave,
-  onOpenPricing,
   onOpenCustomRequest,
-  onPublishClick,
   onSeedSampleListings,
 }: ExploreViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,7 +62,7 @@ export function ExploreView({
       if (maxPrice > 0 && item.priceEgp > maxPrice) return false;
       if (q) {
         const haystack =
-          `${item.title} ${item.description} ${item.addressHint} ${AREA_LABELS[item.area]} ${item.brokerName} ${item.brokerOffice}`.toLowerCase();
+          `${item.title} ${item.description} ${item.addressHint} ${AREA_LABELS[item.area]}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
@@ -417,34 +414,6 @@ export function ExploreView({
           </div>
         </div>
 
-        {/* Preview Notice if DB is empty */}
-        {usingPreviewFallback && !loading && (
-          <div className="bg-[#FAF5EA] border border-[#DFC793] rounded-xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-[#0B1320] leading-relaxed">
-              تُعرض حالياً 6 نماذج استرشادية لمنطقة دماريس لحين نشر أول إعلان فعلي في قاعدة البيانات.
-            </p>
-            <div className="flex items-center flex-wrap gap-2 shrink-0">
-              {isAdmin && (
-                <button
-                  type="button"
-                  disabled={seeding}
-                  onClick={() => void onSeedSampleListings()}
-                  className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg whitespace-nowrap cursor-pointer"
-                >
-                  {seeding ? 'جارٍ الاعتماد...' : 'اعتماد النماذج في قاعدة البيانات'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onPublishClick}
-                className="min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#0B1320] bg-white border border-[#DDD7C9] hover:bg-stone-50 rounded-lg whitespace-nowrap cursor-pointer"
-              >
-                أضف أول إعلان
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Listings Grid */}
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
@@ -470,19 +439,25 @@ export function ExploreView({
           <div className="bg-white border border-[#E5E0D5] rounded-2xl p-8 sm:p-12 text-center">
             <SlidersHorizontal className="w-8 h-8 text-[#B3873B] mx-auto mb-3" />
             <h3 className="font-display text-lg font-bold text-[#0B1320] mb-1">
-              لا توجد وحدات مطابقة لخيارات البحث الحالية
+              {listings.length === 0
+                ? 'لا توجد وحدات متاحة للعرض حالياً'
+                : 'لا توجد وحدات مطابقة لخيارات البحث الحالية'}
             </h3>
             <p className="text-sm text-stone-500 mb-6 max-w-md mx-auto leading-relaxed">
-              يمكنك إعادة ضبط الفلاتر، أو إرسال طلب بمواصفاتك الدقيقة لتوفره لك إدارة المنصة مباشرة.
+              {listings.length === 0
+                ? 'يمكنك إرسال طلب بمواصفات السكن المطلوب وستقوم إدارة سكن دماريس بتوفيره والتواصل معك مباشرة.'
+                : 'يمكنك إعادة ضبط الفلاتر، أو إرسال طلب بمواصفاتك الدقيقة لتوفره لك إدارة المنصة مباشرة.'}
             </p>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg cursor-pointer"
-              >
-                عرض جميع الوحدات
-              </button>
+              {listings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] rounded-lg cursor-pointer"
+                >
+                  عرض جميع الوحدات
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenCustomRequest}
@@ -490,6 +465,16 @@ export function ExploreView({
               >
                 اطلب عقاراً بمواصفاتك
               </button>
+              {listings.length === 0 && isAdmin && (
+                <button
+                  type="button"
+                  disabled={seeding}
+                  onClick={() => void onSeedSampleListings()}
+                  className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg cursor-pointer"
+                >
+                  {seeding ? 'جارٍ النشر...' : 'نشر 6 وحدات نموذجية'}
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -507,18 +492,18 @@ export function ExploreView({
         )}
       </section>
 
-      {/* Section 3: Luxury Dual-Path Banner (Custom Request + Broker Monetization) */}
+      {/* Section 3: Direct Administration Concierge Banner */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#0D3B2E] text-white rounded-2xl p-6 sm:p-10 lg:p-12 border border-[#C69B4B]/30 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
           <div className="lg:col-span-7 space-y-2.5 sm:space-y-3">
             <p className="text-xs font-semibold text-[#E5C787] tracking-wide">
-              خدمة التوفير الخاص وحلول السماسرة في دماريس
+              خدمة التوفير الخاص من إدارة سكن دماريس
             </p>
             <h2 className="font-display text-xl sm:text-3xl font-extrabold leading-snug">
-              تبحث عن سكن بمواصفات خاصة أو تملك وحدات ترغب بتأجيرها؟
+              تبحث عن سكن بمواصفات خاصة في دماريس؟
             </h2>
             <p className="text-sm sm:text-base text-emerald-100/85 leading-relaxed max-w-2xl">
-              قدّم طلبك بمواصفاتك الكاملة وستتولى إدارة سكن دماريس التوفير والرد عليك فوراً، أو انشر وحداتك كسمسار وميّزها في صدارة البحث.
+              قدّم طلبك بمواصفاتك وميزانيتك الكاملة، وستتولى إدارة سكن دماريس البحث وتوفير الوحدة الأنسب والتواصل معك مباشرة عبر الواتساب لتحديد موعد المعاينة.
             </p>
           </div>
           <div className="lg:col-span-5 flex flex-col sm:flex-row lg:justify-end gap-3">
@@ -530,13 +515,17 @@ export function ExploreView({
               اطلب عقاراً بمواصفاتك
               <ArrowUpLeft className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              onClick={onOpenPricing}
-              className="min-h-[46px] inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-white/10 hover:bg-white/15 border border-white/20 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            <a
+              href={`https://wa.me/${cleanPhoneForWhatsApp(adminContactPhone)}?text=${encodeURIComponent(
+                'السلام عليكم إدارة سكن دماريس، أرغب في الاستفسار عن السكن المتاح في دماريس.',
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-white/10 hover:bg-white/15 border border-white/20 rounded-lg transition-colors whitespace-nowrap"
             >
-              باقات السماسرة
-            </button>
+              <MessageCircle className="w-4 h-4 text-[#E5C787]" />
+              تواصل مع الإدارة
+            </a>
           </div>
         </div>
       </section>

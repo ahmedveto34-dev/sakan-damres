@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
-import { Check, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  Check,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   AMENITY_LABELS,
   AREA_LABELS,
@@ -9,6 +18,7 @@ import {
   PHONE_REGEX,
   UNIT_TYPE_LABELS,
   formatEgp,
+  getListingAllImages,
   type AmenityKey,
   type DamareesArea,
   type HousingListing,
@@ -19,6 +29,11 @@ import {
   type UserProfile,
 } from '../types/housing';
 import type { ListingFormPayload } from '../lib/housingService';
+import {
+  MAX_LISTING_PHOTOS,
+  compressListingImageFile,
+  isSafeListingImageValue,
+} from '../lib/imageUpload';
 import { SmartImage } from './SmartImage';
 
 interface ListingFormModalProps {
@@ -34,7 +49,6 @@ const ALL_AMENITIES = Object.keys(AMENITY_LABELS) as AmenityKey[];
 
 export function ListingFormModal({
   initialListing,
-  userProfile,
   settings = DEFAULT_PLATFORM_SETTINGS,
   isAdmin = false,
   onClose,
@@ -58,25 +72,32 @@ export function ListingFormModal({
   const [amenities, setAmenities] = useState<AmenityKey[]>(
     initialListing?.amenities || ['wifi', 'gas', 'furnished'],
   );
-  const [imageUrl, setImageUrl] = useState<string>(
-    initialListing?.imageUrl || LISTING_IMAGE_PRESETS[0].url,
+  const [photos, setPhotos] = useState<string[]>(() =>
+    initialListing ? getListingAllImages(initialListing).slice(0, MAX_LISTING_PHOTOS) : [],
   );
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+  const [showPresetOptions, setShowPresetOptions] = useState(false);
+  const [customUrlInput, setCustomUrlInput] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [brokerName, setBrokerName] = useState(
-    initialListing?.brokerName || userProfile?.displayName || '',
+    initialListing?.brokerName || 'إدارة سكن دماريس',
   );
-  const [brokerOffice, setBrokerOffice] = useState(
-    initialListing?.brokerOffice || userProfile?.officeName || '',
-  );
+  const [brokerOffice, setBrokerOffice] = useState(initialListing?.brokerOffice || '');
   const [contactPhone, setContactPhone] = useState(
-    initialListing?.contactPhone || userProfile?.phone || '',
+    initialListing?.contactPhone || settings.paymentReceiverPhone,
   );
   const [status, setStatus] = useState<ListingStatus>(initialListing?.status || 'available');
   const [isFeatured, setIsFeatured] = useState<boolean>(Boolean(initialListing?.isFeatured));
   const [isBrokerVerified, setIsBrokerVerified] = useState<boolean>(
-    initialListing?.isBrokerVerified ?? Boolean(userProfile?.isVerifiedBroker),
+    initialListing?.isBrokerVerified ?? true,
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const remainingSlots = Math.max(0, MAX_LISTING_PHOTOS - photos.length);
 
   const toggleAmenity = (key: AmenityKey) => {
     setAmenities((prev) =>
@@ -84,10 +105,134 @@ export function ListingFormModal({
     );
   };
 
+  const processSelectedFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    setUploadError('');
+    if (remainingSlots <= 0) {
+      setUploadError(`تم الوصول للحد الأقصى (${MAX_LISTING_PHOTOS} صور). احذف صورة لإضافة أخرى.`);
+      return;
+    }
+
+    const filesToProcess = files.slice(0, remainingSlots);
+    const skippedCount = files.length - filesToProcess.length;
+
+    setUploadingPhotos(true);
+    const addedImages: string[] = [];
+    const failedMessages: string[] = [];
+
+    try {
+      for (const file of filesToProcess) {
+        try {
+          const compressed = await compressListingImageFile(file);
+          addedImages.push(compressed);
+        } catch (err) {
+          failedMessages.push(
+            err instanceof Error ? err.message : `تعذر معالجة الصورة "${file.name}".`,
+          );
+        }
+      }
+
+      if (addedImages.length > 0) {
+        setPhotos((prev) => {
+          const seen = new Set(prev);
+          const merged = [...prev];
+          for (const img of addedImages) {
+            if (!seen.has(img) && merged.length < MAX_LISTING_PHOTOS) {
+              seen.add(img);
+              merged.push(img);
+            }
+          }
+          return merged;
+        });
+      }
+
+      if (failedMessages.length > 0) {
+        setUploadError(failedMessages[0]);
+      } else if (skippedCount > 0) {
+        setUploadError(
+          `تمت إضافة ${addedImages.length} صورة فقط لأن الحد الأقصى هو ${MAX_LISTING_PHOTOS} صور لكل وحدة.`,
+        );
+      }
+    } finally {
+      setUploadingPhotos(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      void processSelectedFiles(e.target.files);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void processSelectedFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleSetAsCover = (index: number) => {
+    if (index <= 0 || index >= photos.length) return;
+    setPhotos((prev) => {
+      const next = [...prev];
+      const [chosen] = next.splice(index, 1);
+      return [chosen, ...next];
+    });
+  };
+
+  const handleRemovePhoto = (index: number) => {
+    setPhotos((prev) => prev.filter((_, idx) => idx !== index));
+    setUploadError('');
+  };
+
+  const handleAddPresetPhoto = (presetUrl: string) => {
+    setUploadError('');
+    setPhotos((prev) => {
+      if (prev.includes(presetUrl)) {
+        return prev;
+      }
+      if (prev.length >= MAX_LISTING_PHOTOS) {
+        setUploadError(`الحد الأقصى هو ${MAX_LISTING_PHOTOS} صور للوحدة.`);
+        return prev;
+      }
+      return [...prev, presetUrl];
+    });
+  };
+
+  const handleAddCustomUrl = () => {
+    setUploadError('');
+    const trimmed = customUrlInput.trim();
+    if (!trimmed) return;
+    if (!isSafeListingImageValue(trimmed)) {
+      setUploadError('يرجى إدخال رابط صورة صحيح (أقل من 300 حرف).');
+      return;
+    }
+    if (photos.includes(trimmed)) {
+      setCustomUrlInput('');
+      return;
+    }
+    if (photos.length >= MAX_LISTING_PHOTOS) {
+      setUploadError(`الحد الأقصى هو ${MAX_LISTING_PHOTOS} صور للوحدة.`);
+      return;
+    }
+    setPhotos((prev) => [...prev, trimmed]);
+    setCustomUrlInput('');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
+    if (uploadingPhotos) {
+      setError('يرجى الانتظار لحين انتهاء تجهيز الصور المرفوعة.');
+      return;
+    }
     if (title.trim().length < 5) {
       setError('عنوان الإعلان يجب أن يكون 5 أحرف على الأقل.');
       return;
@@ -114,6 +259,9 @@ export function ListingFormModal({
       return;
     }
 
+    const coverImage = photos[0] || LISTING_IMAGE_PRESETS[0].url;
+    const extraGallery = photos.slice(1, MAX_LISTING_PHOTOS);
+
     setSaving(true);
     try {
       const payload: ListingFormPayload = {
@@ -129,10 +277,11 @@ export function ListingFormModal({
         bedsCount: Math.max(1, Math.min(16, Math.round(Number(bedsCount) || 1))),
         floorNumber: Math.max(0, Math.min(20, Math.round(Number(floorNumber) || 0))),
         amenities,
-        imageUrl: imageUrl.trim() || LISTING_IMAGE_PRESETS[0].url,
-        brokerName: brokerName.trim() || userProfile?.displayName || 'وسيط عقاري',
+        imageUrl: coverImage,
+        galleryImages: extraGallery,
+        brokerName: brokerName.trim() || 'إدارة سكن دماريس',
         brokerOffice: brokerOffice.trim(),
-        contactPhone: contactPhone.trim(),
+        contactPhone: contactPhone.trim() || settings.paymentReceiverPhone,
       };
       if (isAdmin) {
         payload.status = status;
@@ -364,87 +513,248 @@ export function ListingFormModal({
             </div>
           </div>
 
-          {/* Image Preset Picker */}
-          <div>
-            <div className="text-xs font-semibold text-slate-700 mb-2">
-              اختر صورة معاينة للوحدة (أو الصق رابط صورة مباشر)
+          {/* Unit Photos Upload & Gallery Manager */}
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <div className="text-xs font-bold text-[#0B1320]">
+                  صور الوحدة السكنية (حتى {MAX_LISTING_PHOTOS} صور)
+                </div>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  ارفع صور حقيقية من الموبايل أو اللاب توب — يتم ضغطها تلقائياً لسرعة التحميل. الصورة الأولى تظهر كصورة رئيسية.
+                </p>
+              </div>
+              <span className="text-xs font-bold text-[#0D3B2E] bg-[#ECF3F0] px-2.5 py-1 rounded-md tabular-nums">
+                {photos.length} / {MAX_LISTING_PHOTOS} صور
+              </span>
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-2.5">
-              {LISTING_IMAGE_PRESETS.map((preset) => {
-                const selected = imageUrl === preset.url;
-                return (
-                  <button
-                    key={preset.url}
-                    type="button"
-                    onClick={() => setImageUrl(preset.url)}
-                    title={preset.label}
-                    className={`relative aspect-[4/3] rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
-                      selected
-                        ? 'border-[#0D3B2E] ring-2 ring-[#0D3B2E]/20'
-                        : 'border-transparent hover:border-[#DDD7C9]'
-                    }`}
-                  >
-                    <SmartImage
-                      src={preset.url}
-                      alt={preset.label}
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                );
-              })}
-            </div>
+
+            {/* Drag & Drop / Multi-file Upload Zone */}
             <input
-              type="text"
-              dir="ltr"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              maxLength={300}
-              className="w-full px-3 py-2 text-xs font-mono text-slate-600 bg-slate-50 border border-[#E5E0D5] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFileInputChange}
+              className="hidden"
             />
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (remainingSlots > 0) setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`rounded-xl border-2 border-dashed p-4 sm:p-5 text-center transition-colors ${
+                isDragging
+                  ? 'border-[#0D3B2E] bg-[#ECF3F0]'
+                  : 'border-[#D8D1C2] bg-[#FAF8F4] hover:border-[#0D3B2E]/60'
+              }`}
+            >
+              <div className="flex flex-col items-center justify-center gap-2">
+                <div className="w-11 h-11 rounded-xl bg-white border border-[#E5E0D5] flex items-center justify-center text-[#0D3B2E] shadow-2xs">
+                  {uploadingPhotos ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Upload className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="text-xs sm:text-sm font-bold text-[#0B1320]">
+                  {uploadingPhotos
+                    ? 'جارٍ ضغط وتجهيز الصور...'
+                    : remainingSlots > 0
+                      ? 'اختر صور الوحدة من جهازك أو اسحبها هنا'
+                      : `اكتمل الحد الأقصى للصور (${MAX_LISTING_PHOTOS} صور)`}
+                </div>
+                <div className="text-[11px] text-stone-500">
+                  يدعم اختيار عدة صور معاً بصيغ JPG / PNG / WebP
+                </div>
+                <button
+                  type="button"
+                  disabled={uploadingPhotos || remainingSlots <= 0}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="mt-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  {photos.length > 0 ? 'إضافة صور أخرى للوحدة' : 'رفع صور الوحدة الآن'}
+                </button>
+              </div>
+            </div>
+
+            {uploadError && (
+              <div className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                {uploadError}
+              </div>
+            )}
+
+            {/* Uploaded Photos Grid */}
+            {photos.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {photos.map((photo, index) => {
+                  const isCover = index === 0;
+                  return (
+                    <div
+                      key={`${photo.slice(0, 40)}-${index}`}
+                      className={`group relative rounded-xl overflow-hidden border bg-[#EFECE4] ${
+                        isCover ? 'border-[#0D3B2E] ring-2 ring-[#0D3B2E]/20' : 'border-[#E5E0D5]'
+                      }`}
+                    >
+                      <div className="aspect-[4/3] w-full overflow-hidden">
+                        <SmartImage
+                          src={photo}
+                          alt={`صورة الوحدة ${index + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+
+                      {/* Top Bar Actions */}
+                      <div className="absolute top-2 inset-x-2 flex items-center justify-between gap-1">
+                        {isCover ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold bg-[#0D3B2E] text-[#E5C787] shadow-xs">
+                            <Star className="w-3 h-3 fill-current" />
+                            رئيسية
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSetAsCover(index)}
+                            className="px-2 py-1 rounded-md text-[10px] font-bold bg-white/95 text-[#0B1320] hover:bg-[#0D3B2E] hover:text-white transition-colors shadow-xs cursor-pointer"
+                          >
+                            تعيين كرئيسية
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePhoto(index)}
+                          aria-label={`حذف الصورة ${index + 1}`}
+                          className="w-7 h-7 rounded-md bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow-xs cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Secondary Option: Presets & Direct URL */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPresetOptions((prev) => !prev)}
+                className="text-xs font-semibold text-[#0D3B2E] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                {showPresetOptions
+                  ? 'إخفاء الصور الجاهزة ورابط الصورة'
+                  : 'أو اختر صورة جاهزة / أضف رابط صورة مباشر (اختياري)'}
+              </button>
+
+              {showPresetOptions && (
+                <div className="mt-2.5 p-3.5 rounded-xl bg-slate-50 border border-[#E5E0D5] space-y-3">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {LISTING_IMAGE_PRESETS.map((preset) => {
+                      const alreadyAdded = photos.includes(preset.url);
+                      return (
+                        <button
+                          key={preset.url}
+                          type="button"
+                          onClick={() => handleAddPresetPhoto(preset.url)}
+                          title={preset.label}
+                          className={`relative aspect-[4/3] rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
+                            alreadyAdded
+                              ? 'border-[#0D3B2E] ring-2 ring-[#0D3B2E]/20'
+                              : 'border-transparent hover:border-[#DDD7C9]'
+                          }`}
+                        >
+                          <SmartImage
+                            src={preset.url}
+                            alt={preset.label}
+                            className="w-full h-full object-cover"
+                          />
+                          {alreadyAdded && (
+                            <span className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#0D3B2E] text-white flex items-center justify-center">
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={customUrlInput}
+                      onChange={(e) => setCustomUrlInput(e.target.value)}
+                      maxLength={300}
+                      placeholder="https://example.com/photo.jpg"
+                      className="flex-1 px-3 py-2 text-xs font-mono text-slate-700 bg-white border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomUrl}
+                      className="px-3.5 py-2 text-xs font-semibold text-[#0D3B2E] bg-[#ECF3F0] hover:bg-[#0D3B2E] hover:text-white rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      إضافة الرابط
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Broker Contact */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#E5E0D5]">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                اسم المعلن / السمسار
-              </label>
-              <input
-                type="text"
-                value={brokerName}
-                onChange={(e) => setBrokerName(e.target.value)}
-                maxLength={80}
-                required
-                className="w-full px-3 py-2 text-sm border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
-              />
+          {/* Internal Admin Source Reference (Hidden from Public Visitors) */}
+          <div className="pt-3 border-t border-[#E5E0D5] space-y-3">
+            <div className="text-xs text-stone-500">
+              بيانات مرجعية داخلية للإدارة فقط (العملاء يتواصلون دائماً مع رقم إدارة المنصة الرسمي تلقائياً)
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                اسم المكتب (اختياري)
-              </label>
-              <input
-                type="text"
-                value={brokerOffice}
-                onChange={(e) => setBrokerOffice(e.target.value)}
-                maxLength={80}
-                placeholder="مكتب النيل للعقارات"
-                className="w-full px-3 py-2 text-sm border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                رقم الهاتف / واتساب
-              </label>
-              <input
-                type="tel"
-                dir="ltr"
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-                maxLength={20}
-                required
-                placeholder="010XXXXXXXX"
-                className="w-full px-3 py-2 text-sm border border-[#DDD7C9] rounded-lg text-left focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  مرجع الوحدة / المالك (داخلي)
+                </label>
+                <input
+                  type="text"
+                  value={brokerName}
+                  onChange={(e) => setBrokerName(e.target.value)}
+                  maxLength={80}
+                  required
+                  placeholder="إدارة سكن دماريس"
+                  className="w-full px-3 py-2 text-sm border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ملاحظة المصدر (داخلي - اختياري)
+                </label>
+                <input
+                  type="text"
+                  value={brokerOffice}
+                  onChange={(e) => setBrokerOffice(e.target.value)}
+                  maxLength={80}
+                  placeholder="مثال: مالك مباشر / عمارة النيل"
+                  className="w-full px-3 py-2 text-sm border border-[#DDD7C9] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  رقم هاتف المرجع الداخلي
+                </label>
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  maxLength={20}
+                  required
+                  placeholder={settings.paymentReceiverPhone}
+                  className="w-full px-3 py-2 text-sm border border-[#DDD7C9] rounded-lg text-left focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
+                />
+              </div>
             </div>
           </div>
 
@@ -490,7 +800,7 @@ export function ListingFormModal({
                     className="w-4 h-4 accent-[#0D3B2E] rounded cursor-pointer"
                   />
                   <span className="text-xs font-semibold text-[#0B1320]">
-                    توثيق الإعلان (سمسار موثّق)
+                    شارة وحدة موثّقة من الإدارة
                   </span>
                 </label>
               </div>
@@ -513,14 +823,16 @@ export function ListingFormModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploadingPhotos}
               className="px-6 py-2.5 text-sm font-semibold text-white bg-[#0D3B2E] hover:bg-[#082920] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
             >
               {saving
                 ? 'جارٍ الحفظ...'
-                : initialListing
-                  ? 'حفظ التعديلات'
-                  : 'نشر الإعلان الآن'}
+                : uploadingPhotos
+                  ? 'جارٍ تجهيز الصور...'
+                  : initialListing
+                    ? 'حفظ التعديلات'
+                    : 'نشر الإعلان الآن'}
             </button>
           </div>
         </form>

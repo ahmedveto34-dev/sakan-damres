@@ -8,16 +8,14 @@ import {
   type User,
 } from 'firebase/auth';
 import { Timestamp } from 'firebase/firestore';
+import { MessageCircle, Phone, ShieldCheck } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
-import { BrokerDashboard } from './components/BrokerDashboard';
 import { ExploreView } from './components/ExploreView';
 import { ListingDetailModal } from './components/ListingDetailModal';
 import { ListingFormModal } from './components/ListingFormModal';
 import { Navbar, type ActiveView } from './components/Navbar';
 import { PasscodeGate } from './components/PasscodeGate';
-import { PricingView } from './components/PricingView';
 import { PropertyRequestView } from './components/PropertyRequestView';
-import { UpgradeModal } from './components/UpgradeModal';
 import { auth, googleProvider } from './lib/firebase';
 import {
   bulkDeleteListingsAdmin,
@@ -26,31 +24,26 @@ import {
   createInquiry,
   createListing,
   createPropertyRequest,
-  createSubscriptionRequest,
+  deleteInquiryAdmin,
   deleteListing,
   deletePropertyRequestAdmin,
   ensureUserProfile,
+  fetchAllInquiriesAdmin,
   fetchAllListingsAdmin,
   fetchAllPropertyRequestsAdmin,
-  fetchAllSubscriptionRequestsAdmin,
   fetchAvailableListings,
-  fetchBrokerInquiries,
-  fetchBrokerListings,
   fetchPlatformSettings,
-  fetchStudentInquiries,
   fetchUserFavorites,
   fetchUserPropertyRequests,
-  fetchUserSubscriptionRequests,
-  processSubscriptionRequestAdmin,
   replyToPropertyRequestAdmin,
   savePlatformSettingsAdmin,
   seedInitialDamareesListings,
+  subscribeAvailableListings,
   toggleListingFeaturedAdmin,
   toggleListingVerifiedAdmin,
   toggleUserFavorite,
   updateInquiryStatus,
   updateListing,
-  updateUserProfile,
   type ListingFormPayload,
   type PropertyRequestPayload,
 } from './lib/housingService';
@@ -64,21 +57,18 @@ import {
 import {
   AREA_LABELS,
   DEFAULT_PLATFORM_SETTINGS,
-  INITIAL_DAMAREES_TEMPLATES,
+  PAYMENT_RECEIVER_PHONE,
   PROPERTY_REQUEST_STATUS_LABELS,
   PROTECTED_PAGES_PIN,
   UNIT_TYPE_LABELS,
-  type AccountType,
+  cleanPhoneForWhatsApp,
   type BookingInquiry,
   type HousingListing,
   type InquiryStatus,
   type ListingStatus,
-  type PaymentMethod,
   type PlatformSettings,
   type PropertyRequest,
   type PropertyRequestStatus,
-  type SubRequestType,
-  type SubscriptionRequest,
   type UserProfile,
 } from './types/housing';
 
@@ -125,11 +115,7 @@ export default function App() {
     DEFAULT_PLATFORM_SETTINGS,
   );
 
-  // Broker & client state
-  const [brokerListings, setBrokerListings] = useState<HousingListing[]>([]);
-  const [incomingInquiries, setIncomingInquiries] = useState<BookingInquiry[]>([]);
-  const [studentInquiries, setStudentInquiries] = useState<BookingInquiry[]>([]);
-  const [mySubRequests, setMySubRequests] = useState<SubscriptionRequest[]>([]);
+  // Client custom property requests state
   const [myPropertyRequests, setMyPropertyRequests] = useState<PropertyRequest[]>([]);
   const [guestPropertyRequests, setGuestPropertyRequests] = useState<PropertyRequest[]>(() => {
     try {
@@ -139,13 +125,12 @@ export default function App() {
       return [];
     }
   });
-  const [brokerLoading, setBrokerLoading] = useState(false);
   const [myRequestsLoading, setMyRequestsLoading] = useState(false);
 
   // Admin state
   const [adminListings, setAdminListings] = useState<HousingListing[]>([]);
-  const [adminSubRequests, setAdminSubRequests] = useState<SubscriptionRequest[]>([]);
   const [adminPropertyRequests, setAdminPropertyRequests] = useState<PropertyRequest[]>([]);
+  const [adminInquiries, setAdminInquiries] = useState<BookingInquiry[]>([]);
   const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppStatusResult>({
     configured: false,
     verified: false,
@@ -153,8 +138,7 @@ export default function App() {
   const [adminLoading, setAdminLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
-  // Passcode protection state for Pricing & Admin views
-  const [pricingUnlocked, setPricingUnlocked] = useState(false);
+  // Passcode protection state for Admin view
   const [adminUnlocked, setAdminUnlocked] = useState(false);
 
   // Saved favorites
@@ -171,13 +155,14 @@ export default function App() {
   const [selectedListing, setSelectedListing] = useState<HousingListing | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingListing, setEditingListing] = useState<HousingListing | null>(null);
-  const [upgradeModal, setUpgradeModal] = useState<{
-    type: SubRequestType;
-    targetListing?: HousingListing | null;
-  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const standalone = useMemo(() => isStandaloneWindow(), []);
+
+  const adminContactPhone = useMemo(
+    () => (platformSettings.paymentReceiverPhone || PAYMENT_RECEIVER_PHONE).trim(),
+    [platformSettings.paymentReceiverPhone],
+  );
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -188,7 +173,6 @@ export default function App() {
 
   // Load public catalog & platform settings
   const refreshCatalog = useCallback(async () => {
-    setCatalogLoading(true);
     try {
       const [items, settings] = await Promise.all([
         fetchAvailableListings(60),
@@ -201,8 +185,27 @@ export default function App() {
     }
   }, []);
 
+  // Real-time subscription to available public listings so any delete/pause/update reflects immediately on Explore
   useEffect(() => {
-    void refreshCatalog();
+    let active = true;
+    void fetchPlatformSettings().then((settings) => {
+      if (active) setPlatformSettings(settings);
+    });
+    const unsubscribe = subscribeAvailableListings(
+      (items) => {
+        if (!active) return;
+        setLiveListings(items);
+        setCatalogLoading(false);
+      },
+      () => {
+        if (active) void refreshCatalog();
+      },
+      60,
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [refreshCatalog]);
 
   // Complete redirect sign-in if returning from Google OAuth redirect
@@ -255,45 +258,15 @@ export default function App() {
       } else {
         setUserProfile(null);
         setIsAdmin(false);
-        setBrokerListings([]);
-        setIncomingInquiries([]);
-        setStudentInquiries([]);
-        setMySubRequests([]);
         setMyPropertyRequests([]);
         setAdminListings([]);
-        setAdminSubRequests([]);
         setAdminPropertyRequests([]);
+        setAdminInquiries([]);
       }
       setAuthReady(true);
     });
     return unsubscribe;
   }, []);
-
-  // Load broker workspace data
-  const refreshBrokerData = useCallback(async () => {
-    if (!user) return;
-    setBrokerLoading(true);
-    try {
-      const [owned, incoming, sent, subs] = await Promise.all([
-        fetchBrokerListings(user.uid),
-        fetchBrokerInquiries(user.uid),
-        fetchStudentInquiries(user.uid),
-        fetchUserSubscriptionRequests(user.uid),
-      ]);
-      setBrokerListings(owned);
-      setIncomingInquiries(incoming);
-      setStudentInquiries(sent);
-      setMySubRequests(subs);
-    } finally {
-      setBrokerLoading(false);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (authReady && user && (activeView === 'broker' || activeView === 'pricing')) {
-      void refreshBrokerData();
-    }
-  }, [authReady, user, activeView, refreshBrokerData]);
 
   // Load client's custom property requests
   const refreshMyPropertyRequests = useCallback(async () => {
@@ -319,16 +292,17 @@ export default function App() {
     if (!user || !isAdmin) return;
     setAdminLoading(true);
     try {
-      const [allL, allSubReqs, allPropReqs, waConfigured] = await Promise.all([
+      const [allL, allPropReqs, allInqs, waConfigured] = await Promise.all([
         fetchAllListingsAdmin(),
-        fetchAllSubscriptionRequestsAdmin(),
         fetchAllPropertyRequestsAdmin(),
+        fetchAllInquiriesAdmin(),
         fetchWhatsAppConfigStatus(),
       ]);
       allPropReqs.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+      allInqs.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
       setAdminListings(allL);
-      setAdminSubRequests(allSubReqs);
       setAdminPropertyRequests(allPropReqs);
+      setAdminInquiries(allInqs);
       setWhatsappStatus(waConfigured);
     } finally {
       setAdminLoading(false);
@@ -341,19 +315,7 @@ export default function App() {
     }
   }, [authReady, user, isAdmin, activeView, refreshAdminData]);
 
-  const previewSamples: HousingListing[] = useMemo(
-    () =>
-      INITIAL_DAMAREES_TEMPLATES.map((tpl, index) => ({
-        ...tpl,
-        id: `preview_damarees_${index + 1}`,
-        ownerId: 'preview_owner',
-        isPreviewSample: true,
-      })),
-    [],
-  );
-
-  const usingPreviewFallback = !catalogLoading && liveListings.length === 0;
-  const displayedListings = usingPreviewFallback ? previewSamples : liveListings;
+  const displayedListings = liveListings;
 
   // Handlers
   const handleSignIn = async (preferRedirect = false) => {
@@ -384,7 +346,6 @@ export default function App() {
       showToast('تم تسجيل الدخول بنجاح.');
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
-      // Automatic seamless redirect fallback when popups are blocked on standalone deployed sites (e.g. Vercel)
       if (
         (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') &&
         standalone
@@ -408,17 +369,9 @@ export default function App() {
 
   const handleSignOut = async () => {
     await signOut(auth);
+    setAdminUnlocked(false);
     setActiveView('explore');
     showToast('تم تسجيل الخروج.');
-  };
-
-  const handlePrimaryAction = () => {
-    if (!user) {
-      void handleSignIn();
-      return;
-    }
-    setEditingListing(null);
-    setFormOpen(true);
   };
 
   const handleToggleSave = async (listing: HousingListing) => {
@@ -443,47 +396,53 @@ export default function App() {
   };
 
   const handleSaveListing = async (payload: ListingFormPayload, editingId?: string) => {
-    if (!user) return;
+    if (!user || !isAdmin) return;
     if (editingId) {
       await updateListing(editingId, payload);
       showToast('تم تحديث بيانات الوحدة بنجاح.');
     } else {
-      const isPendingModeration = !isAdmin && platformSettings.defaultListingStatus === 'paused';
-      await createListing(user.uid, payload, Boolean(userProfile?.isVerifiedBroker), {
-        defaultStatus: isAdmin ? payload.status || 'available' : platformSettings.defaultListingStatus,
-        isAdminOverride: isAdmin,
+      await createListing(user.uid, payload, true, {
+        defaultStatus: payload.status || platformSettings.defaultListingStatus,
+        isAdminOverride: true,
       });
-      showToast(
-        isPendingModeration
-          ? 'تم إرسال إعلانك بنجاح، وسيظهر للجمهور فور تفعيله من إدارة المنصة.'
-          : 'تم نشر إعلانك بنجاح في سكن دماريس.',
-      );
+      showToast('تم نشر الوحدة بنجاح في سكن دماريس.');
     }
-    await Promise.all([
-      refreshCatalog(),
-      refreshBrokerData(),
-      isAdmin ? refreshAdminData() : Promise.resolve(),
-    ]);
+    await Promise.all([refreshCatalog(), refreshAdminData()]);
   };
 
   const handleChangeListingStatus = async (listingId: string, status: ListingStatus) => {
-    await updateListing(listingId, { status });
-    showToast('تم تحديث حالة الوحدة.');
-    await Promise.all([
-      refreshCatalog(),
-      refreshBrokerData(),
-      isAdmin ? refreshAdminData() : Promise.resolve(),
-    ]);
+    try {
+      await updateListing(listingId, { status });
+      setAdminListings((prev) =>
+        prev.map((item) => (item.id === listingId ? { ...item, status } : item)),
+      );
+      if (status !== 'available') {
+        setLiveListings((prev) => prev.filter((item) => item.id !== listingId));
+      }
+      showToast('تم تحديث حالة الوحدة.');
+      await Promise.all([refreshCatalog(), refreshAdminData()]);
+    } catch {
+      showToast('تعذر تحديث حالة الوحدة حالياً. يرجى المحاولة مجدداً.');
+    }
   };
 
   const handleDeleteListing = async (listingId: string) => {
-    await deleteListing(listingId);
-    showToast('تم حذف الإعلان.');
-    await Promise.all([
-      refreshCatalog(),
-      refreshBrokerData(),
-      isAdmin ? refreshAdminData() : Promise.resolve(),
-    ]);
+    try {
+      await deleteListing(listingId);
+      setLiveListings((prev) => prev.filter((item) => item.id !== listingId));
+      setAdminListings((prev) => prev.filter((item) => item.id !== listingId));
+      setSelectedListing((curr) => (curr?.id === listingId ? null : curr));
+      setFavoriteIds((prev) => {
+        if (!prev.has(listingId)) return prev;
+        const next = new Set(prev);
+        next.delete(listingId);
+        return next;
+      });
+      showToast('تم حذف الوحدة نهائياً من الإدارة وصفحة التصفح.');
+      await Promise.all([refreshCatalog(), refreshAdminData()]);
+    } catch {
+      showToast('تعذر حذف الوحدة حالياً. تأكد من تسجيل الدخول بحساب الإدارة وحاول مجدداً.');
+    }
   };
 
   const handleSubmitInquiry = async (payload: {
@@ -497,52 +456,26 @@ export default function App() {
   }) => {
     if (!user) return;
     await createInquiry(user.uid, payload);
-    showToast('تم إرسال طلب المعاينة إلى السمسار.');
+    showToast('تم إرسال طلب المعاينة إلى إدارة سكن دماريس بنجاح.');
+    if (isAdmin) {
+      await refreshAdminData();
+    }
   };
 
   const handleUpdateInquiryStatus = async (inquiryId: string, status: InquiryStatus) => {
     await updateInquiryStatus(inquiryId, status);
-    showToast('تم تحديث حالة طلب المعاينة.');
-    await refreshBrokerData();
+    showToast(
+      status === 'closed'
+        ? 'تم إتمام طلب المعاينة وأرشفته تلقائياً.'
+        : 'تم تحديث حالة طلب المعاينة.',
+    );
+    await refreshAdminData();
   };
 
-  const handleUpdateProfile = async (updates: {
-    displayName: string;
-    phone: string;
-    whatsapp: string;
-    accountType: AccountType;
-    officeName: string;
-  }) => {
-    if (!user) return;
-    const updated = await updateUserProfile(user.uid, updates);
-    setUserProfile(updated);
-    showToast('تم تحديث ملفك الشخصي.');
-  };
-
-  const handleOpenUpgrade = (type: SubRequestType, targetListing?: HousingListing | null) => {
-    if (!user) {
-      void handleSignIn();
-      return;
-    }
-    setUpgradeModal({ type, targetListing: targetListing || null });
-  };
-
-  const handleSubmitSubRequest = async (payload: {
-    brokerName: string;
-    contactPhone: string;
-    requestType: SubRequestType;
-    paymentMethod: PaymentMethod;
-    transferReference: string;
-    receiptImageUrl?: string;
-    targetListingId?: string;
-    targetListingTitle?: string;
-  }) => {
-    if (!user) return;
-    await createSubscriptionRequest(user.uid, payload, platformSettings);
-    await refreshBrokerData();
-    if (isAdmin) {
-      await refreshAdminData();
-    }
+  const handleDeleteInquiryAdmin = async (inquiryId: string) => {
+    await deleteInquiryAdmin(inquiryId);
+    showToast('تم حذف طلب المعاينة.');
+    await refreshAdminData();
   };
 
   const handleSubmitPropertyRequest = async (
@@ -687,9 +620,9 @@ export default function App() {
     if (!user || !isAdmin) return;
     setSeeding(true);
     try {
-      const count = await seedInitialDamareesListings(user.uid);
+      const count = await seedInitialDamareesListings(user.uid, adminContactPhone);
       showToast(`تم نشر ${count} وحدات نموذجية لمنطقة دماريس في قاعدة البيانات.`);
-      await Promise.all([refreshCatalog(), refreshBrokerData(), refreshAdminData()]);
+      await Promise.all([refreshCatalog(), refreshAdminData()]);
     } finally {
       setSeeding(false);
     }
@@ -697,13 +630,13 @@ export default function App() {
 
   const handleToggleFeaturedAdmin = async (listingId: string, nextFeatured: boolean) => {
     await toggleListingFeaturedAdmin(listingId, nextFeatured);
-    showToast(nextFeatured ? 'تم تمييز الإعلان في الصدارة.' : 'تم إلغاء تمييز الإعلان.');
+    showToast(nextFeatured ? 'تم تمييز الوحدة في الصدارة.' : 'تم إلغاء تمييز الوحدة.');
     await Promise.all([refreshCatalog(), refreshAdminData()]);
   };
 
   const handleToggleVerifiedAdmin = async (listingId: string, nextVerified: boolean) => {
     await toggleListingVerifiedAdmin(listingId, nextVerified);
-    showToast(nextVerified ? 'تم توثيق الإعلان بشارة سمسار موثّق.' : 'تم إلغاء توثيق الإعلان.');
+    showToast(nextVerified ? 'تم توثيق الوحدة من الإدارة.' : 'تم إلغاء توثيق الوحدة.');
     await Promise.all([refreshCatalog(), refreshAdminData()]);
   };
 
@@ -712,42 +645,46 @@ export default function App() {
     updates: { isFeatured?: boolean; status?: ListingStatus; isBrokerVerified?: boolean },
   ) => {
     await bulkUpdateListingsAdmin(listingIds, updates);
-    showToast(`تم تحديث ${listingIds.length} إعلان بنجاح.`);
-    await Promise.all([refreshCatalog(), refreshBrokerData(), refreshAdminData()]);
+    showToast(`تم تحديث ${listingIds.length} وحدة بنجاح.`);
+    await Promise.all([refreshCatalog(), refreshAdminData()]);
   };
 
   const handleBulkDeleteListingsAdmin = async (listingIds: string[]) => {
-    await bulkDeleteListingsAdmin(listingIds);
-    showToast(`تم حذف ${listingIds.length} إعلان نهائياً.`);
-    await Promise.all([refreshCatalog(), refreshBrokerData(), refreshAdminData()]);
+    try {
+      await bulkDeleteListingsAdmin(listingIds);
+      const deletedSet = new Set(listingIds);
+      setLiveListings((prev) => prev.filter((item) => !deletedSet.has(item.id)));
+      setAdminListings((prev) => prev.filter((item) => !deletedSet.has(item.id)));
+      setSelectedListing((curr) => (curr && deletedSet.has(curr.id) ? null : curr));
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        listingIds.forEach((id) => next.delete(id));
+        return next;
+      });
+      showToast(`تم حذف ${listingIds.length} وحدة نهائياً من الإدارة وصفحة التصفح.`);
+      await Promise.all([refreshCatalog(), refreshAdminData()]);
+    } catch {
+      showToast('تعذر حذف الوحدات المحددة حالياً. يرجى المحاولة مجدداً.');
+    }
   };
 
   const handleSavePlatformSettings = async (next: Omit<PlatformSettings, 'updatedAt'>) => {
     const saved = await savePlatformSettingsAdmin(next);
     setPlatformSettings(saved);
-    showToast('تم حفظ وتطبيق إعدادات الباقات والتمييز والمنصة بنجاح.');
+    showToast('تم حفظ وتطبيق إعدادات المنصة بنجاح.');
   };
 
-  const handleProcessRequestAdmin = async (
-    req: SubscriptionRequest,
-    decision: 'approved' | 'rejected',
-    note: string,
-  ) => {
-    await processSubscriptionRequestAdmin(req, decision, note, platformSettings);
-    showToast(
-      decision === 'approved' ? 'تم اعتماد الطلب وتفعيل الباقة/التمييز.' : 'تم رفض الطلب.',
-    );
-    await Promise.all([refreshCatalog(), refreshAdminData(), refreshBrokerData()]);
-  };
+  const footerWaDigits = cleanPhoneForWhatsApp(adminContactPhone);
+  const footerClientWaHref = `https://wa.me/${footerWaDigits}?text=${encodeURIComponent(
+    'مرحباً، أتواصل معكم من منصة سكن دماريس للاستفسار عن السكن المتاح.',
+  )}`;
+  const footerBrokerWaHref = `https://wa.me/${footerWaDigits}?text=${encodeURIComponent(
+    'مرحباً إدارة سكن دماريس، أنا سمسار وأرغب في التواصل معكم لإضافة وحدات سكنية على المنصة.',
+  )}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#0B1320]" dir="rtl">
-      <Navbar
-        activeView={activeView}
-        onNavigate={setActiveView}
-        isSignedIn={Boolean(user)}
-        onPrimaryAction={handlePrimaryAction}
-      />
+      <Navbar activeView={activeView} onNavigate={setActiveView} />
 
       {authError && activeView !== 'admin' && (
         <div className="bg-[#FAF5EA] border-b border-[#DFC793]">
@@ -768,23 +705,22 @@ export default function App() {
         {activeView === 'explore' && (
           <ExploreView
             listings={displayedListings}
+            adminContactPhone={adminContactPhone}
             maxFeaturedOnHome={platformSettings.maxFeaturedOnHome}
-            usingPreviewFallback={usingPreviewFallback}
             loading={catalogLoading}
             isAdmin={isAdmin}
             seeding={seeding}
             favoriteIds={favoriteIds}
             onSelectListing={setSelectedListing}
             onToggleSave={handleToggleSave}
-            onOpenPricing={() => setActiveView('pricing')}
             onOpenCustomRequest={() => setActiveView('request')}
-            onPublishClick={handlePrimaryAction}
             onSeedSampleListings={handleSeedSampleListings}
           />
         )}
 
         {activeView === 'request' && (
           <PropertyRequestView
+            adminContactPhone={adminContactPhone}
             isSignedIn={Boolean(user)}
             userProfile={userProfile}
             myRequests={myPropertyRequests}
@@ -795,76 +731,24 @@ export default function App() {
           />
         )}
 
-        {activeView === 'pricing' &&
-          (pricingUnlocked ? (
-            <PricingView
-              settings={platformSettings}
-              currentPlan={userProfile?.subscriptionPlan || 'free'}
-              isSignedIn={Boolean(user)}
-              onSelectPlan={(type) => handleOpenUpgrade(type)}
-              onOpenBrokerDashboard={() => {
-                if (!user) {
-                  void handleSignIn();
-                } else {
-                  setActiveView('broker');
-                }
-              }}
-            />
-          ) : (
-            <PasscodeGate
-              title="صفحة باقات السماسرة محمية"
-              subtitle="أدخل الرقم السري المخصص لعرض باقات السماسرة وأسعار الإعلانات المميزة."
-              expectedPin={PROTECTED_PAGES_PIN}
-              onUnlock={() => setPricingUnlocked(true)}
-            />
-          ))}
-
-        {activeView === 'broker' && (
-          <BrokerDashboard
-            settings={platformSettings}
-            userProfile={userProfile}
-            brokerListings={brokerListings}
-            incomingInquiries={incomingInquiries}
-            studentInquiries={studentInquiries}
-            subscriptionRequests={mySubRequests}
-            loading={brokerLoading}
-            onSignIn={() => void handleSignIn()}
-            onSignOut={() => void handleSignOut()}
-            onOpenNewListing={() => {
-              setEditingListing(null);
-              setFormOpen(true);
-            }}
-            onEditListing={(listing) => {
-              setEditingListing(listing);
-              setFormOpen(true);
-            }}
-            onChangeListingStatus={handleChangeListingStatus}
-            onDeleteListing={handleDeleteListing}
-            onRequestBoost={(listing) => handleOpenUpgrade('featured_boost', listing)}
-            onOpenPricing={() => setActiveView('pricing')}
-            onUpdateInquiryStatus={handleUpdateInquiryStatus}
-            onUpdateProfile={handleUpdateProfile}
-            onRequestPlan={(type) => handleOpenUpgrade(type)}
-          />
-        )}
-
         {activeView === 'admin' &&
           (!adminUnlocked ? (
             <PasscodeGate
               title="صفحة إدارة المنصة محمية"
-              subtitle="أدخل الرقم السري لصاحب المنصة للوصول إلى طلبات العملاء، الإيرادات، واعتماد المدفوعات."
+              subtitle="أدخل الرقم السري لصاحب المنصة للوصول إلى لوحة التحكم الكاملة في الوحدات، الطلبات، المعاينات، والإعدادات."
               expectedPin={PROTECTED_PAGES_PIN}
               onUnlock={() => setAdminUnlocked(true)}
             />
           ) : isAdmin ? (
             <AdminDashboard
               allListings={adminListings}
-              allSubRequests={adminSubRequests}
               allPropertyRequests={adminPropertyRequests}
+              allInquiries={adminInquiries}
               platformSettings={platformSettings}
               whatsappStatus={whatsappStatus}
               loading={adminLoading}
               seeding={seeding}
+              onSignOut={() => void handleSignOut()}
               onSeedSampleListings={handleSeedSampleListings}
               onOpenNewListing={() => {
                 setEditingListing(null);
@@ -882,9 +766,10 @@ export default function App() {
               onBulkUpdateListings={handleBulkUpdateListingsAdmin}
               onBulkDeleteListings={handleBulkDeleteListingsAdmin}
               onSavePlatformSettings={handleSavePlatformSettings}
-              onProcessRequest={handleProcessRequestAdmin}
               onReplyPropertyRequest={handleReplyPropertyRequestAdmin}
               onDeletePropertyRequest={handleDeletePropertyRequestAdmin}
+              onUpdateInquiryStatus={handleUpdateInquiryStatus}
+              onDeleteInquiry={handleDeleteInquiryAdmin}
             />
           ) : (
             <section className="max-w-lg mx-auto px-4 sm:px-6 py-20 text-center">
@@ -950,47 +835,115 @@ export default function App() {
       </main>
 
       {/* Luxury Midnight Obsidian Footer */}
-      <footer className="bg-[#0B1320] text-slate-300 border-t border-[#C69B4B]/20 pb-16 md:pb-0">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-9 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
-          <div>
-            <div className="font-display text-base font-extrabold text-white">
-              سكن دماريس <span className="text-[#D9B56D]">|</span> Sakan Damarees
+      <footer className="bg-[#0B1320] text-slate-300 border-t border-[#C69B4B]/20 pb-20 md:pb-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-6">
+            <div className="max-w-md">
+              <div className="font-display text-lg font-extrabold text-white">
+                سكن دماريس <span className="text-[#D9B56D]">|</span> Sakan Damarees
+              </div>
+              <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
+                منصة إسكان الطلاب والعائلات في منطقة دماريس بمحافظة المنيا — مصر، بإدارة وتواصل مباشر.
+              </p>
             </div>
-            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              منصة إسكان الطلاب والعائلات والسماسرة في منطقة دماريس بمحافظة المنيا — مصر.
-            </p>
+
+            {/* Direct Contact Block */}
+            <div className="bg-[#121D30] border border-[#C69B4B]/30 rounded-2xl p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="text-[11px] font-semibold text-[#D9B56D] mb-0.5">
+                  للتواصل المباشر مع إدارة سكن دماريس
+                </div>
+                <a
+                  href={`tel:${adminContactPhone.replace(/\s+/g, '')}`}
+                  dir="ltr"
+                  className="inline-block font-mono text-lg sm:text-xl font-extrabold text-white tracking-wider tabular-nums hover:text-[#E5C787] transition-colors"
+                >
+                  {adminContactPhone}
+                </a>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <a
+                  href={`tel:${adminContactPhone.replace(/\s+/g, '')}`}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 text-xs font-bold text-[#0B1320] bg-[#E5C787] hover:bg-[#D9B56D] rounded-xl transition-colors whitespace-nowrap"
+                >
+                  <Phone className="w-4 h-4" />
+                  اتصال مباشر
+                </a>
+                <a
+                  href={footerClientWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 text-xs font-bold text-white bg-[#0D3B2E] hover:bg-[#114D3C] border border-[#1B6650] rounded-xl transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  واتساب
+                </a>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center flex-wrap gap-x-5 gap-y-2.5 text-xs font-medium text-slate-300">
+          {/* Dedicated Broker Notice & Contact Button at Bottom of Page */}
+          <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="font-display text-sm sm:text-base font-bold text-[#E5C787]">
+                إذا كنت سمسار تواصل مع الإدارة
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                لديك وحدات أو شقق متاحة للإيجار في دماريس؟ تواصل مع إدارة المنصة مباشرة للتنسيق وعرض وحداتك.
+              </p>
+            </div>
+            <a
+              href={footerBrokerWaHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold text-[#0B1320] bg-[#D9B56D] hover:bg-[#E5C787] rounded-xl transition-colors whitespace-nowrap shrink-0"
+            >
+              <MessageCircle className="w-4 h-4" />
+              تواصل مع الإدارة
+            </a>
+          </div>
+
+          <div className="pt-5 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs font-medium text-slate-300">
+            <div className="flex items-center flex-wrap gap-x-5 gap-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('explore');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="hover:text-[#E5C787] py-1 cursor-pointer"
+              >
+                تصفح الوحدات
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('request');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="hover:text-[#E5C787] py-1 cursor-pointer"
+              >
+                اطلب سكنك
+              </button>
+              <span className="text-slate-500">© {new Date().getFullYear()} سكن دماريس</span>
+            </div>
+
             <button
               type="button"
-              onClick={() => setActiveView('explore')}
-              className="hover:text-[#E5C787] py-1 cursor-pointer"
+              onClick={() => {
+                setActiveView('admin');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'admin'
+                  ? 'bg-[#D9B56D] text-[#0B1320] border-[#D9B56D]'
+                  : 'bg-white/5 hover:bg-white/10 text-slate-200 hover:text-[#E5C787] border-white/15'
+              }`}
             >
-              تصفح الوحدات
+              <ShieldCheck className="w-4 h-4" />
+              إدارة المنصة
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('request')}
-              className="hover:text-[#E5C787] py-1 cursor-pointer"
-            >
-              اطلب سكنك
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('pricing')}
-              className="hover:text-[#E5C787] py-1 cursor-pointer"
-            >
-              باقات السماسرة
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('broker')}
-              className="hover:text-[#E5C787] py-1 cursor-pointer"
-            >
-              لوحة السمسار
-            </button>
-            <span className="text-slate-500">© {new Date().getFullYear()} سكن دماريس</span>
           </div>
         </div>
       </footer>
@@ -999,6 +952,7 @@ export default function App() {
       {selectedListing && (
         <ListingDetailModal
           listing={selectedListing}
+          adminContactPhone={adminContactPhone}
           isSaved={favoriteIds.has(selectedListing.id)}
           isSignedIn={Boolean(user)}
           userProfile={userProfile}
@@ -1009,7 +963,7 @@ export default function App() {
         />
       )}
 
-      {formOpen && user && (
+      {formOpen && user && isAdmin && (
         <ListingFormModal
           initialListing={editingListing}
           userProfile={userProfile}
@@ -1020,18 +974,6 @@ export default function App() {
             setEditingListing(null);
           }}
           onSave={handleSaveListing}
-        />
-      )}
-
-      {upgradeModal && user && (
-        <UpgradeModal
-          settings={platformSettings}
-          requestType={upgradeModal.type}
-          targetListing={upgradeModal.targetListing}
-          brokerListings={brokerListings}
-          userProfile={userProfile}
-          onClose={() => setUpgradeModal(null)}
-          onSubmit={handleSubmitSubRequest}
         />
       )}
 

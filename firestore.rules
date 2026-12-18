@@ -119,6 +119,23 @@ service cloud.firestore {
         ]);
     }
 
+    function isValidListingImage(img) {
+      return img is string && (
+        (img.size() >= 5 && img.size() <= 300 && !img.matches('^[jJ][aA][vV][aA][sS][cC][rR][iI][pP][tT]:.*$')) ||
+        (img.size() >= 30 && img.size() <= 180000 && img.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function isValidGalleryImages(images) {
+      return images is list &&
+        images.size() <= 5 &&
+        (images.size() < 1 || isValidListingImage(images[0])) &&
+        (images.size() < 2 || isValidListingImage(images[1])) &&
+        (images.size() < 3 || isValidListingImage(images[2])) &&
+        (images.size() < 4 || isValidListingImage(images[3])) &&
+        (images.size() < 5 || isValidListingImage(images[4]));
+    }
+
     function isValidListing(data) {
       return data.keys().hasAll([
         'ownerId', 'title', 'description', 'unitType', 'tenantGender',
@@ -130,7 +147,7 @@ service cloud.firestore {
         'ownerId', 'title', 'description', 'unitType', 'tenantGender',
         'area', 'addressHint', 'distanceMinutes', 'priceEgp',
         'roomsCount', 'bedsCount', 'floorNumber', 'amenities',
-        'imageUrl', 'brokerName', 'brokerOffice', 'contactPhone',
+        'imageUrl', 'galleryImages', 'brokerName', 'brokerOffice', 'contactPhone',
         'isFeatured', 'isBrokerVerified', 'status', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.ownerId) &&
@@ -146,7 +163,8 @@ service cloud.firestore {
       data.bedsCount is int && data.bedsCount >= 1 && data.bedsCount <= 16 &&
       data.floorNumber is int && data.floorNumber >= 0 && data.floorNumber <= 20 &&
       isValidAmenities(data.amenities) &&
-      data.imageUrl is string && data.imageUrl.size() >= 5 && data.imageUrl.size() <= 300 &&
+      isValidListingImage(data.imageUrl) &&
+      (!('galleryImages' in data) || isValidGalleryImages(data.galleryImages)) &&
       data.brokerName is string && data.brokerName.size() >= 2 && data.brokerName.size() <= 80 &&
       data.brokerOffice is string && data.brokerOffice.size() <= 80 &&
       data.contactPhone is string && data.contactPhone.size() >= 8 && data.contactPhone.size() <= 20 &&
@@ -437,7 +455,7 @@ service cloud.firestore {
               'title', 'description', 'unitType', 'tenantGender',
               'area', 'addressHint', 'distanceMinutes', 'priceEgp',
               'roomsCount', 'bedsCount', 'floorNumber', 'amenities',
-              'imageUrl', 'brokerName', 'brokerOffice', 'contactPhone',
+              'imageUrl', 'galleryImages', 'brokerName', 'brokerOffice', 'contactPhone',
               'status', 'updatedAt'
             ])
           )
