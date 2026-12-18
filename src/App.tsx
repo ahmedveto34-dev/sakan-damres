@@ -10,12 +10,14 @@ import {
 import { Timestamp } from 'firebase/firestore';
 import { MessageCircle, Phone, ShieldCheck } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
+import { BrandLogo } from './components/BrandLogo';
 import { ExploreView } from './components/ExploreView';
 import { ListingDetailModal } from './components/ListingDetailModal';
 import { ListingFormModal } from './components/ListingFormModal';
 import { Navbar, type ActiveView } from './components/Navbar';
 import { PasscodeGate } from './components/PasscodeGate';
 import { PropertyRequestView } from './components/PropertyRequestView';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { auth, googleProvider } from './lib/firebase';
 import {
   bulkDeleteListingsAdmin,
@@ -842,13 +844,16 @@ export default function App() {
       <footer className="bg-[#0B1320] text-slate-300 border-t border-[#C69B4B]/20 pb-20 md:pb-0">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-6">
-            <div className="max-w-md">
-              <div className="font-display text-lg font-extrabold text-white">
-                سكن دماريس <span className="text-[#D9B56D]">|</span> Sakan Damarees
+            <div className="max-w-md flex items-start gap-3">
+              <BrandLogo size="lg" className="mt-0.5" />
+              <div>
+                <div className="font-display text-lg font-extrabold text-white">
+                  سكن دماريس <span className="text-[#D9B56D]">|</span> Sakan Damarees
+                </div>
+                <p className="text-xs sm:text-sm text-slate-400 mt-1 leading-relaxed">
+                  منصة إسكان الطلاب والعائلات في منطقة دماريس بمحافظة المنيا — مصر، بإدارة وتواصل مباشر.
+                </p>
               </div>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
-                منصة إسكان الطلاب والعائلات في منطقة دماريس بمحافظة المنيا — مصر، بإدارة وتواصل مباشر.
-              </p>
             </div>
 
             {/* Direct Contact Block */}
@@ -933,21 +938,24 @@ export default function App() {
               <span className="text-slate-500">© {new Date().getFullYear()} سكن دماريس</span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setActiveView('admin');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
-                activeView === 'admin'
-                  ? 'bg-[#D9B56D] text-[#0B1320] border-[#D9B56D]'
-                  : 'bg-white/5 hover:bg-white/10 text-slate-200 hover:text-[#E5C787] border-white/15'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              إدارة المنصة
-            </button>
+            <div className="flex items-center flex-wrap gap-2.5">
+              <PWAInstallButton variant="footer" />
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('admin');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                  activeView === 'admin'
+                    ? 'bg-[#D9B56D] text-[#0B1320] border-[#D9B56D]'
+                    : 'bg-white/5 hover:bg-white/10 text-slate-200 hover:text-[#E5C787] border-white/15'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                إدارة المنصة
+              </button>
+            </div>
           </div>
         </div>
       </footer>
@@ -980,6 +988,8 @@ export default function App() {
           onSave={handleSaveListing}
         />
       )}
+
+      <OfflineIndicator />
 
       {/* Subtle Toast Notification */}
       {toast && (

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Building2, ClipboardList, Menu, X } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type ActiveView = 'explore' | 'request' | 'admin';
 
@@ -26,13 +28,14 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
     <>
       <header className="sticky top-0 z-40 bg-[#0B1320]/95 backdrop-blur-md border-b border-[#C69B4B]/20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-4 lg:gap-8">
-          {/* Zone 1: Brand Wordmark */}
+          {/* Zone 1: Brand Emblem & Wordmark */}
           <button
             type="button"
             onClick={() => handleNav('explore')}
-            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white hover:text-[#E5C787] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C69B4B] rounded min-h-[44px] flex items-center"
+            className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white hover:text-[#E5C787] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C69B4B] rounded-xl min-h-[44px] flex items-center gap-2.5"
           >
-            سكن دماريس
+            <BrandLogo size="md" />
+            <span>سكن دماريس</span>
           </button>
 
           {/* Zone 2: Clean Public Nav Links (Laptop & Tablet) */}
@@ -65,8 +68,9 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
             })}
           </nav>
 
-          {/* Zone 3: Single Client Primary Action + Mobile Menu Trigger */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Zone 3: Install App + Primary Action + Mobile Menu Trigger */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <PWAInstallButton variant="navbar" />
             <button
               type="button"
               onClick={() => handleNav(activeView === 'request' ? 'explore' : 'request')}
@@ -112,6 +116,9 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
                 </button>
               );
             })}
+            <div className="pt-1">
+              <PWAInstallButton variant="drawer" />
+            </div>
           </nav>
         )}
       </header>

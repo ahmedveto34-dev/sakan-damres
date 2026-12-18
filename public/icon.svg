@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="sd-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060D18" />
+      <stop offset="55%" stop-color="#091D28" />
+      <stop offset="100%" stop-color="#0C382B" />
+    </linearGradient>
+    <linearGradient id="sd-gold" x1="110" y1="130" x2="400" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5DF9F" />
+      <stop offset="52%" stop-color="#D9B56D" />
+      <stop offset="100%" stop-color="#B08234" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed midnight navy & Nile emerald rounded square -->
+  <rect width="512" height="512" rx="112" fill="url(#sd-bg)" />
+
+  <!-- Modern Residential Tower (Right) -->
+  <path
+    d="M256 218V154H376V366H256"
+    stroke="url(#sd-gold)"
+    stroke-width="18"
+    stroke-linejoin="round"
+  />
+  <!-- Tower Windows -->
+  <rect x="278" y="178" width="24" height="30" rx="3" fill="url(#sd-gold)" />
+  <rect x="328" y="178" width="26" height="30" rx="3" fill="url(#sd-gold)" />
+  <rect x="328" y="226" width="26" height="30" rx="3" fill="url(#sd-gold)" />
+  <rect x="328" y="274" width="26" height="30" rx="3" fill="url(#sd-gold)" />
+  <rect x="326" y="324" width="30" height="42" rx="2" fill="url(#sd-gold)" />
+
+  <!-- Pitched Home Roof & Chimney (Left) -->
+  <path
+    d="M124 274L224 182L322 272"
+    stroke="url(#sd-gold)"
+    stroke-width="20"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <rect x="160" y="196" width="22" height="40" fill="url(#sd-gold)" />
+
+  <!-- Left House Body & Windows -->
+  <path
+    d="M150 256V366H320V272"
+    stroke="url(#sd-gold)"
+    stroke-width="18"
+    stroke-linejoin="round"
+  />
+  <rect x="176" y="276" width="20" height="22" rx="2" fill="url(#sd-gold)" />
+  <rect x="202" y="276" width="20" height="22" rx="2" fill="url(#sd-gold)" />
+  <rect x="176" y="304" width="20" height="24" rx="2" fill="url(#sd-gold)" />
+  <rect x="202" y="304" width="20" height="24" rx="2" fill="url(#sd-gold)" />
+
+  <!-- Iconic Keyhole Archway (Center) -->
+  <path
+    d="M240 366V278L278 242L316 278V366"
+    fill="#081822"
+    stroke="url(#sd-gold)"
+    stroke-width="16"
+    stroke-linejoin="round"
+  />
+  <circle cx="278" cy="298" r="14" fill="url(#sd-gold)" />
+  <path d="M270 308L264 342H292L286 308Z" fill="url(#sd-gold)" />
+
+  <!-- Ground Baseline -->
+  <path d="M126 366H394" stroke="url(#sd-gold)" stroke-width="18" stroke-linecap="round" />
+</svg>
