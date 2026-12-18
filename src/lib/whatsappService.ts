@@ -21,19 +21,21 @@ export interface WhatsAppStatusResult {
 
 export function buildAdminWelcomeReplyText(params: {
   clientName: string;
+  dealTypeLabel?: string;
   unitTypeLabel: string;
   areaLabel: string;
   statusLabel: string;
   adminReply: string;
   matchedListingTitle: string;
 }): string {
+  const dealText = params.dealTypeLabel ? ` (${params.dealTypeLabel})` : '';
   const lines = [
     '*مرحباً بك في منصة سكن دماريس | Sakan Damarees*',
     '',
     `أهلاً بك أ. *${params.clientName}*،`,
-    'نسعد بتواصلك معنا ويشرفنا خدمتك في توفير أفضل سكن يناسب احتياجك في منطقة دماريس.',
+    'نسعد بتواصلك معنا ويشرفنا خدمتك في توفير أفضل عقار يناسب احتياجك في منطقة دماريس.',
     '',
-    `*بخصوص طلبك:* ${params.unitTypeLabel} — ${params.areaLabel}`,
+    `*بخصوص طلبك:* ${params.unitTypeLabel}${dealText} — ${params.areaLabel}`,
     `*حالة الطلب الآن:* ${params.statusLabel}`,
   ];
 
@@ -61,6 +63,7 @@ export function buildAdminWelcomeReplyText(params: {
 
 function buildClientWelcomeText(params: {
   clientName: string;
+  dealTypeLabel?: string;
   unitTypeLabel: string;
   areaLabel: string;
   maxBudgetEgp: number;
@@ -68,6 +71,8 @@ function buildClientWelcomeText(params: {
   moveInDate: string;
 }): string {
   const budgetFormatted = new Intl.NumberFormat('ar-EG').format(Math.round(params.maxBudgetEgp));
+  const dealLabel = params.dealTypeLabel || 'إيجار';
+  const budgetLabel = dealLabel === 'تمليك' ? 'ميزانية الشراء (تمليك)' : 'الميزانية الشهرية';
   return [
     '*مرحباً بك في منصة سكن دماريس | Sakan Damarees*',
     '',
@@ -75,10 +80,11 @@ function buildClientWelcomeText(params: {
     'نشكرك على تواصلك معنا. تم استلام طلب العقار الخاص بك بنجاح وتحويله فوراً لفريق إدارة سكن دماريس.',
     '',
     '*ملخص مواصفات طلبك:*',
+    `• نوع الطلب: ${dealLabel}`,
     `• نوع الوحدة: ${params.unitTypeLabel}`,
     `• النطاق المفضل: ${params.areaLabel}`,
-    `• الميزانية الشهرية: حتى ${budgetFormatted} ج.م`,
-    `• عدد الغرف: ${params.roomsNeeded} · موعد السكن: ${params.moveInDate}`,
+    `• ${budgetLabel}: حتى ${budgetFormatted} ج.م`,
+    `• عدد الغرف: ${params.roomsNeeded} · الموعد: ${params.moveInDate}`,
     '',
     'يعمل فريقنا الآن على توفير أفضل وحدة مطابقة لمواصفاتك، وسنرسل لك الرد والتفاصيل الكاملة فور التوفير عبر واتساب.',
     '',
@@ -131,6 +137,7 @@ export async function fetchWhatsAppConfigStatus(): Promise<WhatsAppStatusResult>
 export async function sendWhatsAppWelcomeMessage(payload: {
   clientName: string;
   clientWhatsapp: string;
+  dealTypeLabel?: string;
   unitTypeLabel: string;
   areaLabel: string;
   maxBudgetEgp: number;
@@ -177,6 +184,7 @@ export async function sendWhatsAppWelcomeMessage(payload: {
 export async function sendWhatsAppAdminReply(payload: {
   clientName: string;
   clientWhatsapp: string;
+  dealTypeLabel?: string;
   unitTypeLabel: string;
   areaLabel: string;
   statusLabel: string;

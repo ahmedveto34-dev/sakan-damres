@@ -56,6 +56,7 @@ import {
 } from './lib/whatsappService';
 import {
   AREA_LABELS,
+  DEAL_TYPE_LABELS,
   DEFAULT_PLATFORM_SETTINGS,
   PAYMENT_RECEIVER_PHONE,
   PROPERTY_REQUEST_STATUS_LABELS,
@@ -494,6 +495,7 @@ export default function App() {
         clientEmail: payload.clientEmail,
         clientCollegeOrJob: payload.clientCollegeOrJob,
         clientCity: payload.clientCity,
+        dealType: payload.dealType,
         unitType: payload.unitType,
         tenantGender: payload.tenantGender,
         preferredArea: payload.preferredArea,
@@ -525,6 +527,7 @@ export default function App() {
       waResult = await sendWhatsAppWelcomeMessage({
         clientName: payload.clientName,
         clientWhatsapp: payload.clientWhatsapp || payload.clientPhone,
+        dealTypeLabel: DEAL_TYPE_LABELS[payload.dealType],
         unitTypeLabel: UNIT_TYPE_LABELS[payload.unitType],
         areaLabel: AREA_LABELS[payload.preferredArea],
         maxBudgetEgp: payload.maxBudgetEgp,
@@ -579,6 +582,7 @@ export default function App() {
         waResult = await sendWhatsAppAdminReply({
           clientName: req.clientName,
           clientWhatsapp: req.clientWhatsapp || req.clientPhone,
+          dealTypeLabel: DEAL_TYPE_LABELS[req.dealType || 'rent'],
           unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
           areaLabel: AREA_LABELS[req.preferredArea],
           statusLabel: PROPERTY_REQUEST_STATUS_LABELS[payload.status],

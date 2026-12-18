@@ -1,6 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export type UnitType = 'apartment' | 'room' | 'bed' | 'studio';
+export type DealType = 'rent' | 'sale';
 export type TenantGender = 'male' | 'female' | 'family';
 export type DamareesArea = 'gate' | 'corniche' | 'taqseem' | 'university_st' | 'akhssas';
 export type AmenityKey =
@@ -107,6 +108,7 @@ export interface PropertyRequest {
   clientEmail: string;
   clientCollegeOrJob: string;
   clientCity: string;
+  dealType?: DealType;
   unitType: UnitType;
   tenantGender: TenantGender;
   preferredArea: DamareesArea;
@@ -133,6 +135,11 @@ export const UNIT_TYPE_LABELS: Record<UnitType, string> = {
   room: 'غرفة مستقلة',
   bed: 'سرير مشترك',
   studio: 'استوديو خاص',
+};
+
+export const DEAL_TYPE_LABELS: Record<DealType, string> = {
+  rent: 'إيجار',
+  sale: 'تمليك',
 };
 
 export const GENDER_LABELS: Record<TenantGender, string> = {

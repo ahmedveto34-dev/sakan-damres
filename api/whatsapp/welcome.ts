@@ -22,12 +22,13 @@ export async function POST(request: Request): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const clientName = cleanText(body.clientName, 80);
   const rawPhone = cleanText(body.clientWhatsapp, 20);
+  const dealTypeLabel = cleanText(body.dealTypeLabel, 20) || 'إيجار';
   const unitTypeLabel = cleanText(body.unitTypeLabel, 40) || 'وحدة سكنية';
   const areaLabel = cleanText(body.areaLabel, 50) || 'دماريس';
   const moveInDate = cleanText(body.moveInDate, 40) || 'قريباً';
   const maxBudgetEgp = Math.max(
     200,
-    Math.min(50000, Math.round(Number(body.maxBudgetEgp) || 2000)),
+    Math.min(50000000, Math.round(Number(body.maxBudgetEgp) || 2000)),
   );
   const roomsNeeded = Math.max(1, Math.min(10, Math.round(Number(body.roomsNeeded) || 1)));
 
@@ -48,6 +49,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const messageText = buildWelcomeMessage({
     clientName,
+    dealTypeLabel,
     unitTypeLabel,
     areaLabel,
     maxBudgetEgp,

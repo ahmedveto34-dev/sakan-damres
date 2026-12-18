@@ -309,7 +309,7 @@ service cloud.firestore {
         'matchedListingId', 'matchedListingTitle', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
         'userId', 'clientName', 'clientPhone', 'clientWhatsapp', 'clientEmail',
-        'clientCollegeOrJob', 'clientCity', 'unitType', 'tenantGender',
+        'clientCollegeOrJob', 'clientCity', 'dealType', 'unitType', 'tenantGender',
         'preferredArea', 'maxBudgetEgp', 'roomsNeeded', 'moveInDate',
         'requiredAmenities', 'notes', 'status', 'adminReply',
         'matchedListingId', 'matchedListingTitle', 'createdAt', 'updatedAt'
@@ -323,10 +323,11 @@ service cloud.firestore {
       data.clientEmail is string && data.clientEmail.size() <= 120 &&
       data.clientCollegeOrJob is string && data.clientCollegeOrJob.size() <= 100 &&
       data.clientCity is string && data.clientCity.size() <= 80 &&
+      (!('dealType' in data) || data.dealType in ['rent', 'sale']) &&
       data.unitType in ['apartment', 'room', 'bed', 'studio'] &&
       data.tenantGender in ['male', 'female', 'family'] &&
       data.preferredArea in ['gate', 'corniche', 'taqseem', 'university_st', 'akhssas'] &&
-      data.maxBudgetEgp is int && data.maxBudgetEgp >= 200 && data.maxBudgetEgp <= 50000 &&
+      data.maxBudgetEgp is int && data.maxBudgetEgp >= 200 && data.maxBudgetEgp <= 50000000 &&
       data.roomsNeeded is int && data.roomsNeeded >= 1 && data.roomsNeeded <= 10 &&
       data.moveInDate is string && data.moveInDate.size() >= 2 && data.moveInDate.size() <= 40 &&
       isValidAmenities(data.requiredAmenities) &&

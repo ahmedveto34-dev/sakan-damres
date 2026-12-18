@@ -189,6 +189,7 @@
         "clientEmail": { "type": "string", "maxLength": 120 },
         "clientCollegeOrJob": { "type": "string", "maxLength": 100 },
         "clientCity": { "type": "string", "maxLength": 80 },
+        "dealType": { "type": "string", "enum": ["rent", "sale"], "description": "Whether the request is for rent or ownership (sale)." },
         "unitType": { "type": "string", "enum": ["apartment", "room", "bed", "studio"] },
         "tenantGender": { "type": "string", "enum": ["male", "female", "family"] },
         "preferredArea": { "type": "string", "enum": ["gate", "corniche", "taqseem", "university_st", "akhssas"] },

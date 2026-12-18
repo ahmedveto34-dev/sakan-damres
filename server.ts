@@ -278,6 +278,7 @@ async function deliverWhatsAppMessage(
 
 function buildWelcomeMessage(params: {
   clientName: string;
+  dealTypeLabel?: string;
   unitTypeLabel: string;
   areaLabel: string;
   maxBudgetEgp: number;
@@ -285,6 +286,8 @@ function buildWelcomeMessage(params: {
   moveInDate: string;
 }): string {
   const budgetFormatted = new Intl.NumberFormat('ar-EG').format(Math.round(params.maxBudgetEgp));
+  const dealLabel = params.dealTypeLabel || 'إيجار';
+  const budgetLabel = dealLabel === 'تمليك' ? 'ميزانية الشراء (تمليك)' : 'الميزانية الشهرية';
   return [
     '*مرحباً بك في منصة سكن دماريس | Sakan Damarees*',
     '',
@@ -292,10 +295,11 @@ function buildWelcomeMessage(params: {
     'نشكرك على تواصلك معنا. تم استلام طلب العقار الخاص بك بنجاح وتحويله فوراً لفريق إدارة سكن دماريس.',
     '',
     '*ملخص مواصفات طلبك:*',
+    `• نوع الطلب: ${dealLabel}`,
     `• نوع الوحدة: ${params.unitTypeLabel}`,
     `• النطاق المفضل: ${params.areaLabel}`,
-    `• الميزانية الشهرية: حتى ${budgetFormatted} ج.م`,
-    `• عدد الغرف: ${params.roomsNeeded} · موعد السكن: ${params.moveInDate}`,
+    `• ${budgetLabel}: حتى ${budgetFormatted} ج.م`,
+    `• عدد الغرف: ${params.roomsNeeded} · الموعد: ${params.moveInDate}`,
     '',
     'يعمل فريقنا الآن على توفير أفضل وحدة مطابقة لمواصفاتك، وسنرسل لك الرد والتفاصيل الكاملة فور التوفير عبر واتساب وداخل حسابك على المنصة.',
     '',
@@ -305,19 +309,21 @@ function buildWelcomeMessage(params: {
 
 function buildAdminReplyMessage(params: {
   clientName: string;
+  dealTypeLabel?: string;
   unitTypeLabel: string;
   areaLabel: string;
   statusLabel: string;
   adminReply: string;
   matchedListingTitle: string;
 }): string {
+  const dealText = params.dealTypeLabel ? ` (${params.dealTypeLabel})` : '';
   const lines = [
     '*مرحباً بك في منصة سكن دماريس | Sakan Damarees*',
     '',
     `أهلاً بك أ. *${params.clientName}*،`,
-    'نسعد بتواصلك معنا ويشرفنا خدمتك في توفير أفضل سكن يناسب احتياجك في منطقة دماريس.',
+    'نسعد بتواصلك معنا ويشرفنا خدمتك في توفير أفضل عقار يناسب احتياجك في منطقة دماريس.',
     '',
-    `*بخصوص طلبك:* ${params.unitTypeLabel} — ${params.areaLabel}`,
+    `*بخصوص طلبك:* ${params.unitTypeLabel}${dealText} — ${params.areaLabel}`,
     `*حالة الطلب الآن:* ${params.statusLabel}`,
   ];
 
@@ -422,10 +428,11 @@ async function startServer() {
     const body = (req.body || {}) as Record<string, unknown>;
     const clientName = cleanText(body.clientName, 80);
     const rawPhone = cleanText(body.clientWhatsapp, 20);
+    const dealTypeLabel = cleanText(body.dealTypeLabel, 20) || 'إيجار';
     const unitTypeLabel = cleanText(body.unitTypeLabel, 40) || 'وحدة سكنية';
     const areaLabel = cleanText(body.areaLabel, 50) || 'دماريس';
     const moveInDate = cleanText(body.moveInDate, 40) || 'قريباً';
-    const maxBudgetEgp = Math.max(200, Math.min(50000, Math.round(Number(body.maxBudgetEgp) || 2000)));
+    const maxBudgetEgp = Math.max(200, Math.min(50000000, Math.round(Number(body.maxBudgetEgp) || 2000)));
     const roomsNeeded = Math.max(1, Math.min(10, Math.round(Number(body.roomsNeeded) || 1)));
 
     const toDigits = normalizeWhatsappDigits(rawPhone);
@@ -444,6 +451,7 @@ async function startServer() {
 
     const messageText = buildWelcomeMessage({
       clientName,
+      dealTypeLabel,
       unitTypeLabel,
       areaLabel,
       maxBudgetEgp,
@@ -466,6 +474,7 @@ async function startServer() {
     const body = (req.body || {}) as Record<string, unknown>;
     const clientName = cleanText(body.clientName, 80);
     const rawPhone = cleanText(body.clientWhatsapp, 20);
+    const dealTypeLabel = cleanText(body.dealTypeLabel, 20);
     const unitTypeLabel = cleanText(body.unitTypeLabel, 40) || 'وحدة سكنية';
     const areaLabel = cleanText(body.areaLabel, 50) || 'دماريس';
     const statusLabel = cleanText(body.statusLabel, 60) || 'تم التوفير والرد من الإدارة';
@@ -480,6 +489,7 @@ async function startServer() {
 
     const messageText = buildAdminReplyMessage({
       clientName,
+      dealTypeLabel,
       unitTypeLabel,
       areaLabel,
       statusLabel,

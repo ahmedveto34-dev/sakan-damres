@@ -27,6 +27,7 @@ import {
   type AmenityKey,
   type BookingInquiry,
   type DamareesArea,
+  type DealType,
   type HousingListing,
   type InquiryStatus,
   type ListingStatus,
@@ -825,6 +826,7 @@ export interface PropertyRequestPayload {
   clientEmail: string;
   clientCollegeOrJob: string;
   clientCity: string;
+  dealType: DealType;
   unitType: UnitType;
   tenantGender: TenantGender;
   preferredArea: DamareesArea;
@@ -844,6 +846,7 @@ export async function createPropertyRequest(
   const cleanPhone = sanitizeStr(payload.clientPhone, 20);
   const cleanWhatsapp = sanitizeStr(payload.clientWhatsapp, 20) || cleanPhone;
   const cleanMoveIn = sanitizeStr(payload.moveInDate, 40) || 'فوراً';
+  const safeDealType: DealType = payload.dealType === 'sale' ? 'sale' : 'rent';
   try {
     await setDoc(ref, {
       userId: userId || 'guest',
@@ -853,10 +856,11 @@ export async function createPropertyRequest(
       clientEmail: sanitizeStr(payload.clientEmail, 120),
       clientCollegeOrJob: sanitizeStr(payload.clientCollegeOrJob, 100),
       clientCity: sanitizeStr(payload.clientCity, 80),
+      dealType: safeDealType,
       unitType: payload.unitType,
       tenantGender: payload.tenantGender,
       preferredArea: payload.preferredArea,
-      maxBudgetEgp: clampInt(payload.maxBudgetEgp, 200, 50000),
+      maxBudgetEgp: clampInt(payload.maxBudgetEgp, 200, 50000000),
       roomsNeeded: clampInt(payload.roomsNeeded, 1, 10),
       moveInDate: cleanMoveIn.length >= 2 ? cleanMoveIn : 'فوراً',
       requiredAmenities: sanitizeAmenities(payload.requiredAmenities),

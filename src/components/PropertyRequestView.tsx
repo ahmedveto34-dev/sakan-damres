@@ -11,6 +11,7 @@ import {
 import {
   AMENITY_LABELS,
   AREA_LABELS,
+  DEAL_TYPE_LABELS,
   GENDER_LABELS,
   PAYMENT_RECEIVER_PHONE,
   PHONE_REGEX,
@@ -21,6 +22,7 @@ import {
   formatRequestDateTime,
   type AmenityKey,
   type DamareesArea,
+  type DealType,
   type PropertyRequest,
   type TenantGender,
   type UnitType,
@@ -63,6 +65,7 @@ export function PropertyRequestView({
   const [clientCollegeOrJob, setClientCollegeOrJob] = useState('');
   const [clientCity, setClientCity] = useState('');
 
+  const [dealType, setDealType] = useState<DealType>('rent');
   const [unitType, setUnitType] = useState<UnitType>('apartment');
   const [tenantGender, setTenantGender] = useState<TenantGender>('male');
   const [preferredArea, setPreferredArea] = useState<DamareesArea>('gate');
@@ -75,6 +78,30 @@ export function PropertyRequestView({
     'furnished',
   ]);
   const [notes, setNotes] = useState('');
+
+  const handleDealTypeChange = (nextDealType: DealType) => {
+    setDealType(nextDealType);
+    setErrorMsg('');
+    const currentBudget = Number(maxBudgetEgp);
+    if (nextDealType === 'sale') {
+      if (!currentBudget || currentBudget < 50000) {
+        setMaxBudgetEgp('1200000');
+      }
+      if (moveInDate === 'بداية الفصل الدراسي القادم') {
+        setMoveInDate('في أقرب وقت');
+      }
+      if (unitType === 'bed' || unitType === 'room') {
+        setUnitType('apartment');
+      }
+    } else {
+      if (!currentBudget || currentBudget > 50000) {
+        setMaxBudgetEgp('3000');
+      }
+      if (moveInDate === 'في أقرب وقت') {
+        setMoveInDate('بداية الفصل الدراسي القادم');
+      }
+    }
+  };
 
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
@@ -122,8 +149,13 @@ export function PropertyRequestView({
       return;
     }
     const budget = Math.round(Number(maxBudgetEgp));
-    if (Number.isNaN(budget) || budget < 200 || budget > 50000) {
-      setErrorMsg('الميزانية الشهرية يجب أن تكون بين 200 و 50,000 جنيه مصري.');
+    if (dealType === 'sale') {
+      if (Number.isNaN(budget) || budget < 50000 || budget > 50000000) {
+        setErrorMsg('ميزانية الشراء (تمليك) يجب أن تكون بين 50,000 و 50,000,000 جنيه مصري.');
+        return;
+      }
+    } else if (Number.isNaN(budget) || budget < 200 || budget > 100000) {
+      setErrorMsg('الميزانية الشهرية للإيجار يجب أن تكون بين 200 و 100,000 جنيه مصري.');
       return;
     }
 
@@ -137,6 +169,7 @@ export function PropertyRequestView({
         clientEmail: cleanEmail,
         clientCollegeOrJob: clientCollegeOrJob.trim(),
         clientCity: clientCity.trim(),
+        dealType,
         unitType,
         tenantGender,
         preferredArea,
@@ -149,7 +182,7 @@ export function PropertyRequestView({
       const waResult = await onSubmitRequest(payload);
       setWelcomeDelivery(waResult);
       setLastSubmittedSummary(
-        `السلام عليكم إدارة سكن دماريس، قدّمت طلب عقار باسم ${payload.clientName} (${UNIT_TYPE_LABELS[payload.unitType]} - ${AREA_LABELS[payload.preferredArea]} - ميزانية حتى ${formatEgp(payload.maxBudgetEgp)} ج.م).`,
+        `السلام عليكم إدارة سكن دماريس، قدّمت طلب عقار (${DEAL_TYPE_LABELS[payload.dealType]}) باسم ${payload.clientName} (${UNIT_TYPE_LABELS[payload.unitType]} - ${AREA_LABELS[payload.preferredArea]} - ميزانية حتى ${formatEgp(payload.maxBudgetEgp)} ج.م).`,
       );
       setSuccessMsg(
         waResult?.delivered
@@ -173,10 +206,10 @@ export function PropertyRequestView({
             خدمة التوفير الخاص · سكن دماريس
           </p>
           <h1 className="font-display text-xl sm:text-3xl lg:text-4xl font-extrabold leading-tight mb-2.5 max-w-3xl">
-            اطلب عقارك بمواصفاتك الدقيقة ودع إدارة المنصة توفره لك
+            اطلب عقارك (إيجار أو تمليك) بمواصفاتك الدقيقة
           </h1>
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-            إذا لم تجد الوحدة المطابقة لاحتياجك بين الوحدات الحالية، سجّل بياناتك ومواصفات السكن المطلوب في دماريس، وسيتولى فريق إدارة المنصة البحث وتوفير أنسب الخيارات والرد عليك فوراً.
+            سواء كنت تبحث عن سكن للإيجار أو شقة للتمليك في دماريس، سجّل بياناتك ومواصفات العقار المطلوب، وسيتولى فريق إدارة المنصة البحث وتوفير أنسب الخيارات والرد عليك فوراً.
           </p>
         </div>
 
@@ -319,6 +352,51 @@ export function PropertyRequestView({
               </h2>
             </div>
 
+            {/* Deal Type Segmented Selector: Rent vs Sale */}
+            <div>
+              <div className="text-xs font-semibold text-stone-700 mb-2">
+                نوع الطلب <span className="text-[#9A7028]">*</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 p-1 bg-[#EFECE4] rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => handleDealTypeChange('rent')}
+                  className={`min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    dealType === 'rent'
+                      ? 'bg-[#0D3B2E] text-white shadow-xs'
+                      : 'text-stone-700 hover:text-[#0B1320] hover:bg-white/60'
+                  }`}
+                >
+                  <span>إيجار</span>
+                  <span
+                    className={`text-[11px] font-medium hidden sm:inline ${
+                      dealType === 'rent' ? 'text-white/80' : 'text-stone-500'
+                    }`}
+                  >
+                    (شهري / طلابي / عائلي)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDealTypeChange('sale')}
+                  className={`min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    dealType === 'sale'
+                      ? 'bg-[#0B1320] text-[#E5C787] shadow-xs'
+                      : 'text-stone-700 hover:text-[#0B1320] hover:bg-white/60'
+                  }`}
+                >
+                  <span>تمليك</span>
+                  <span
+                    className={`text-[11px] font-medium hidden sm:inline ${
+                      dealType === 'sale' ? 'text-[#E5C787]/80' : 'text-stone-500'
+                    }`}
+                  >
+                    (شراء شقة أو وحدة)
+                  </span>
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">
@@ -331,7 +409,9 @@ export function PropertyRequestView({
                 >
                   {(Object.keys(UNIT_TYPE_LABELS) as UnitType[]).map((key) => (
                     <option key={key} value={key}>
-                      {UNIT_TYPE_LABELS[key]}
+                      {dealType === 'sale' && key === 'apartment'
+                        ? 'شقة سكنية'
+                        : UNIT_TYPE_LABELS[key]}
                     </option>
                   ))}
                 </select>
@@ -373,12 +453,15 @@ export function PropertyRequestView({
 
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  أقصى ميزانية شهرية (ج.م)
+                  {dealType === 'sale'
+                    ? 'أقصى ميزانية للشراء / التمليك (ج.م)'
+                    : 'أقصى ميزانية شهرية (ج.م)'}
                 </label>
                 <input
                   type="number"
-                  min={200}
-                  max={50000}
+                  min={dealType === 'sale' ? 50000 : 200}
+                  max={dealType === 'sale' ? 50000000 : 100000}
+                  step={dealType === 'sale' ? 10000 : 50}
                   value={maxBudgetEgp}
                   onChange={(e) => setMaxBudgetEgp(e.target.value)}
                   required
@@ -403,7 +486,7 @@ export function PropertyRequestView({
 
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  موعد السكن المطلوب
+                  {dealType === 'sale' ? 'موعد الشراء / الاستلام' : 'موعد السكن المطلوب'}
                 </label>
                 <input
                   type="text"
@@ -534,11 +617,23 @@ export function PropertyRequestView({
                   <div key={req.id} className="py-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-sm font-bold text-[#0B1320]">
-                          {UNIT_TYPE_LABELS[req.unitType]} · {AREA_LABELS[req.preferredArea]}
+                        <div className="flex items-center flex-wrap gap-1.5 text-sm font-bold text-[#0B1320]">
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                              req.dealType === 'sale'
+                                ? 'bg-[#FAF5EA] text-[#8A611C] border border-[#DFC793]'
+                                : 'bg-[#ECF3F0] text-[#0D3B2E]'
+                            }`}
+                          >
+                            {DEAL_TYPE_LABELS[req.dealType || 'rent']}
+                          </span>
+                          <span>
+                            {UNIT_TYPE_LABELS[req.unitType]} · {AREA_LABELS[req.preferredArea]}
+                          </span>
                         </div>
                         <div className="text-xs text-stone-500 mt-0.5 tabular-nums">
-                          {GENDER_LABELS[req.tenantGender]} · حتى {formatEgp(req.maxBudgetEgp)} ج.م · {req.roomsNeeded} غرف
+                          {GENDER_LABELS[req.tenantGender]} · حتى {formatEgp(req.maxBudgetEgp)} ج.م
+                          {req.dealType === 'sale' ? ' (تمليك)' : ' / شهرياً'} · {req.roomsNeeded} غرف
                         </div>
                         {formatRequestDateTime(req.createdAt) && (
                           <div className="text-[11px] text-stone-400 mt-0.5 tabular-nums">

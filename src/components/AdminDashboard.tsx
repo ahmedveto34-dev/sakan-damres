@@ -27,6 +27,7 @@ import {
 import {
   AMENITY_LABELS,
   AREA_LABELS,
+  DEAL_TYPE_LABELS,
   GENDER_LABELS,
   PROPERTY_REQUEST_STATUS_LABELS,
   STATUS_LABELS,
@@ -160,8 +161,9 @@ export function AdminDashboard({
     const q = propReqSearch.trim().toLowerCase();
     if (!q) return source;
     return source.filter((req) => {
+      const dealLabel = DEAL_TYPE_LABELS[req.dealType || 'rent'];
       const hay =
-        `${req.clientName} ${req.clientPhone} ${req.clientWhatsapp} ${req.clientEmail} ${AREA_LABELS[req.preferredArea]} ${UNIT_TYPE_LABELS[req.unitType]} ${req.notes} ${req.adminReply}`.toLowerCase();
+        `${req.clientName} ${req.clientPhone} ${req.clientWhatsapp} ${req.clientEmail} ${dealLabel} ${AREA_LABELS[req.preferredArea]} ${UNIT_TYPE_LABELS[req.unitType]} ${req.notes} ${req.adminReply}`.toLowerCase();
       return hay.includes(q);
     });
   }, [activePropertyRequests, archivedPropertyRequests, propReqFilter, propReqSearch]);
@@ -565,7 +567,7 @@ export function AdminDashboard({
                 type="text"
                 value={propReqSearch}
                 onChange={(e) => setPropReqSearch(e.target.value)}
-                placeholder="بحث باسم العميل أو الهاتف أو النطاق..."
+                placeholder="بحث بالاسم أو الهاتف أو إيجار / تمليك..."
                 className="w-full min-h-[40px] pr-9 pl-3 py-1.5 text-xs bg-[#FAF9F6] border border-[#DDD7C9] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D3B2E]"
               />
             </div>
@@ -586,10 +588,13 @@ export function AdminDashboard({
               const currentStatus = statusDrafts[req.id] ?? req.status;
               const currentMatchedId = matchedListingDrafts[req.id] ?? req.matchedListingId;
               const matchedItem = allListings.find((l) => l.id === currentMatchedId);
+              const dealType = req.dealType || 'rent';
+              const dealLabel = DEAL_TYPE_LABELS[dealType];
               const waNum = cleanPhoneForWhatsApp(req.clientWhatsapp || req.clientPhone);
               const waMsg = encodeURIComponent(
                 buildAdminWelcomeReplyText({
                   clientName: req.clientName,
+                  dealTypeLabel: dealLabel,
                   unitTypeLabel: UNIT_TYPE_LABELS[req.unitType],
                   areaLabel: AREA_LABELS[req.preferredArea],
                   statusLabel: PROPERTY_REQUEST_STATUS_LABELS[currentStatus],
@@ -612,6 +617,15 @@ export function AdminDashboard({
                         <span className="font-display font-extrabold text-[#0B1320]">
                           {req.clientName}
                         </span>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                            dealType === 'sale'
+                              ? 'bg-[#FAF5EA] text-[#8A611C] border border-[#DFC793]'
+                              : 'bg-[#ECF3F0] text-[#0D3B2E]'
+                          }`}
+                        >
+                          {dealLabel}
+                        </span>
                         <span aria-hidden="true" className="text-stone-300">·</span>
                         <span className="font-semibold text-[#0D3B2E]">
                           {UNIT_TYPE_LABELS[req.unitType]} — {GENDER_LABELS[req.tenantGender]}
@@ -619,6 +633,7 @@ export function AdminDashboard({
                         <span aria-hidden="true" className="text-stone-300">·</span>
                         <span className="text-stone-600 tabular-nums">
                           ميزانية حتى {formatEgp(req.maxBudgetEgp)} ج.م
+                          {dealType === 'sale' ? ' (تمليك)' : ' / شهرياً'}
                         </span>
                       </div>
                       <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500 tabular-nums">
